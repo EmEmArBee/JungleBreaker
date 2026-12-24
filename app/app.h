@@ -14,7 +14,7 @@
 #else
 #define NOVICE set.novice
 #endif
-#define APP_NAME "LOAF BREAKER"     /* LOAF BREAKER (was GLOUPI BREAKS): the name on the platform's screens */
+#define APP_NAME "JUNGLE BREAKER" /* LOAF BREAKER (was GLOUPI BREAKS): the name on the platform's screens */
 #define APP_TAGLINE "AMEN CHOPPER"
 #define APP_SPLASH_RGB RGB(255, 132, 112)   /* GLOUPI BREAKS red (gfx.c RED's brightest) */
 /* (APP_FONT_CACHE 1024 / APP_FONT_CACHE_BITS 6, 9 Dec 2026, the packed glyphs drawn lately kept decoded: gone on

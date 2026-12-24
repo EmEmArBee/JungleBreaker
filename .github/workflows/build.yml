@@ -1,0 +1,106 @@
+# Builds the Jungle Breaker firmware (.fwsc, installable on an FM-1) on GitHub's machines, which can reach JieLi's
+# toolchain server. Also runs the engine tests and the host simulator.
+# Result: Actions tab > the run > "Artifacts" > jungle-breaker-firmware, and the release "Jungle Breaker X.Y" (tag vX.Y).
+# The first version is the one in VERSION (0.1); each later run takes the highest vX.Y tag of the same major + 1.
+# A pushed tag vX.Y makes that version.
+name: Build firmware
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+concurrency:
+  group: jungle-breaker-build
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    env:
+      AC79_SDK: /home/runner/fw-AC79_AIoT_SDK
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: fm1-base (if the repository was uploaded without the submodule)
+        run: |
+          set -e
+          if [ ! -f base/tools/build.py ]; then
+            rm -rf base
+            git clone -q https://github.com/charlesvestal/fm1-base.git base
+            git -C base checkout -q 317cb86cc60d6286fa80a02743e94e6a60ff842d
+            git -C base submodule update -q --init --recursive
+          fi
+
+      - name: Version
+        run: |
+          set -e
+          BASE=$(tr -d ' \r\n' < VERSION)
+          [[ "$BASE" =~ ^[0-9]{1,2}\.[0-9]{1,2}$ ]] || { echo "::error::Invalid VERSION: $BASE"; exit 1; }
+          case "$GITHUB_REF" in
+            refs/tags/v*) V="${GITHUB_REF#refs/tags/v}" ;;
+            *)
+              LAST=$(git tag -l "v${BASE%.*}.*" | sed 's/^v//' | sort -V | tail -1)
+              if [ -z "$LAST" ]; then
+                V="$BASE"
+              else
+                V=$(printf '%s\n%s\n' "$BASE" "${LAST%.*}.$(( ${LAST##*.} + 1 ))" | sort -V | tail -1)
+              fi ;;
+          esac
+          echo "VERSION_NEW=$V" >> "$GITHUB_ENV"
+          echo "::notice title=Version::Jungle Breaker $V"
+
+      - name: Tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q libtinfo5 libncurses5 xz-utils libraqm0
+          pip install -q Pillow fonttools
+
+      - name: Engine tests and host simulator
+        run: |
+          set -e
+          ./build.sh test
+          ./build.sh --host
+          mkdir -p app/build/scenarios
+          app/build/host/jungle-breaker_host tests/scenarios/ui.txt app/build/scenarios
+
+      - name: JieLi toolchain and AC79 SDK files
+        env:
+          BOOTSTRAP_USB: 0
+        run: sh scripts/bootstrap.sh
+
+      - name: Firmware
+        run: |
+          set -o pipefail
+          if ! ./build.sh --release "$VERSION_NEW" 2>&1 | tee build.log; then
+            echo "::error title=build (tail)::$(tail -40 build.log | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
+            exit 1
+          fi
+
+      - name: GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          V="$VERSION_NEW"
+          if gh release view "v$V" >/dev/null 2>&1; then
+            echo "::warning title=release::v$V already exists: no new release"
+          else
+            gh release create "v$V" "app/build/jungle-breaker-$V.fwsc" --title "Jungle Breaker $V" --target "$GITHUB_SHA" \
+              --notes "Jungle Breaker $V, a fork of LOAF BREAKER (FLEXOR), built on CHOPPAH (Laurens Profittlich). MPL-2.0."
+          fi
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: jungle-breaker-firmware-${{ env.VERSION_NEW }}
+          path: |
+            app/build/*.fwsc
+            app/build/scenarios/*.png
+          if-no-files-found: warn
