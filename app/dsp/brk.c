@@ -1178,6 +1178,27 @@ BRK_COLD static void on_step(const brk_break_t *b)
     if (roll_arm)                        /* (no hit of its own on this step: the roll from what sounds) */
         roll_catch(b);
 }
+/* (Jungle Breaker) the SEQ step's VELOCITY and FILTER, on the voice just started (and on its repeats). The filter is
+ * the slice effect's state-variable filter, in its place on that step */
+static float st_gain = 1.0f;
+static int32_t st_filt;
+static uint8_t st_flam;
+BRK_COLD static void step_shape(float gain)
+{
+    voice_t *n = &v[cur];
+    n->lvl *= st_gain * gain;
+    if (st_filt) {
+        float hz = st_filt < 0 ? 16000.0f * brk_exp2f_c((float)st_filt * 0.8f)    /* 9.2 kHz .. 190 Hz */
+                               : 60.0f * brk_exp2f_c((float)st_filt * 0.9f);      /* 110 Hz .. 4.7 kHz */
+        float g = brk_tan_pi_c(hz / (float)BRK_SR);
+        n->fxt = st_filt < 0 ? SLX_LOPASS : SLX_HIPASS;
+        n->f1 = n->f2 = 0.0f;
+        n->fk = 1.4f;
+        n->fa1 = 1.0f / (1.0f + g * (g + n->fk));
+        n->fa2 = g * n->fa1;
+        n->fa3 = g * n->fa2;
+    }
+}
 BRK_COLD static void on_step_in(const brk_break_t *b)   /* (8 Dec 2026: a step's work, once a 16th: built for size) */
 {
     uint32_t n = loop_steps(b);
@@ -1292,6 +1313,9 @@ BRK_COLD static void on_step_in(const brk_break_t *b)   /* (8 Dec 2026: a step's
         else
             return;
         s = sp_map(b, s);
+        st_gain = p->vel == 1u ? 0.7f : p->vel == 2u ? 0.5f : p->vel == 3u ? 0.3f : 1.0f;
+        st_filt = p->filt;
+        st_flam = (uint8_t)((p->flags & STEP_FLAM) != 0u);
         if (p->flags & STEP_REVERSE)
             rev ^= 1;
         step_pitch = (float)p->pitch;
@@ -1309,6 +1333,16 @@ BRK_COLD static void on_step_in(const brk_break_t *b)   /* (8 Dec 2026: a step's
                 rat_rev = rev;
                 rat_pitch = step_pitch + dp;
                 rat_dp = dp;
+            } else if (st_flam) {        /* (FLAM: the slice again 30 ms on, the first hit softer) */
+                rat_count = 1u;
+                rat_len = 0.030f * (float)BRK_SR;
+                if (rat_len > 0.5f * (float)step_in_len)
+                    rat_len = 0.5f * (float)step_in_len;
+                rat_left = rat_len;
+                rat_slice = s;
+                rat_rev = rev;
+                rat_pitch = step_pitch;
+                rat_dp = 0.0f;
             }
         }
     }
@@ -1317,6 +1351,8 @@ BRK_COLD static void on_step_in(const brk_break_t *b)   /* (8 Dec 2026: a step's
         float keep = step_pitch;         /* (trigger leaves it; the random step set its own) */
         trigger(b, s, rev);
         step_pitch = keep;
+        if (s >= 0 && (uint32_t)s < b->nslices && !(((pads_now >> PAD_RANDOM) & 1u)))
+            step_shape(st_flam && rat_count == 1u && p->ratchet <= 1u ? 0.55f : 1.0f);
         if (cut && s >= 0 && (uint32_t)s < b->nslices)   /* (0.9.95: CUT: a quarter of the slice, then its fade) */
             v[cur].gate_left = 0.25f * (float)(b->slice[s + 1] - b->slice[s]);
         if (p->rsv[0] && p->rsv[0] < BRK_SROLL_N && s >= 0 && !(((pads_now >> PAD_RANDOM) & 1u))) {   /* (its ROLL) */
@@ -1772,6 +1808,7 @@ void brk_render(float *out, uint32_t n)
                     sr_len = sr_len * sr_acc > sr_min ? sr_len * sr_acc : sr_min;   /* (BRKCORE's rush: faster) */
                     sr_left += sr_len;
                     trigger(b, sr_slice, sr_rev);
+                    step_shape(1.0f);
                     sr_pitch += sr_dp;   /* (its rises and dives) */
                     step_pitch = sr_pitch;
                 }
@@ -1782,6 +1819,7 @@ void brk_render(float *out, uint32_t n)
                     rat_left += rat_len;
                     rat_count--;
                     trigger(b, rat_slice, rat_rev);
+                    step_shape(1.0f);
                     step_pitch = rat_pitch;
                     rat_pitch += rat_dp;
                 }

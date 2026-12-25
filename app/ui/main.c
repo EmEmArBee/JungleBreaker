@@ -2147,7 +2147,7 @@ static void input(void)
         ui.btn = btn;
         return;
     }
-    if (!LB_CUSTOM && set.tut == TUT_ASK) {            /* LOAF BREAKER (0.229): the mode asked first (tutor.c): nothing else meanwhile */
+    if (LB_TUTOR && set.tut == TUT_ASK) {            /* LOAF BREAKER (0.229): the mode asked first (tutor.c): nothing else meanwhile */
         int32_t d = 0;
         for (k = 0; k < NE; k++)
             d += plat_enc(k);
@@ -4188,6 +4188,9 @@ static const char *knob_name(int i)
     } else if (ui.page == PG_SEQ && ui.seqv == SV_KK) {
         static const char *const KN_KK[2][4] = {{"BANK", "GRID", "SHIFT", "RESET"}, {"BANK", "TIMING", "REPEAT", "PITCH"}};
         name = KN_KK[ui.kk_edit >= 15u][i & 3];
+    } else if (ui.page == PG_SEQ && !SEQ_BRK && ui.seq_lane < SL_KICK && step_fxpg) {
+        static const char *const KN_FX[4] = {"VELOCITY", "FILTER", "FLAM", ""};
+        name = KN_FX[i & 3];
     } else if (ui.page == PG_SEQ && SEQ_BRK)
         name = i == 3 ? "STEPS" : "";   /* (LOAF BREAKER, 0.234: BREAK, K4 its rows shown) */
     else if (ui.page == PG_SEQ && ui.seq_lane >= SL_KICK) {
@@ -4656,7 +4659,7 @@ void app_frame(void)
             return;
         }
     }
-    if (!LB_CUSTOM && set.tut == TUT_ASK && !ui.lobo_t) {   /* LOAF BREAKER (0.229): the mode asked, after the start screen (0.236:
+    if (LB_TUTOR && set.tut == TUT_ASK && !ui.lobo_t) {   /* LOAF BREAKER (0.229): the mode asked, after the start screen (0.236:
                                           * and after RESET ALL's own screen) */
         ask_draw();
         return;
@@ -4795,7 +4798,7 @@ void app_frame(void)
             ui.lobo_t = 0u;
             lcd_fill(0, 0, 240, 240, C_BLACK);
             ui.redraw = RG_ALL;
-            if (!LB_CUSTOM && set.tut == TUT_ASK) {    /* (LOAF BREAKER, 0.236, FLEXOR: RESET ALL as a first start: the screen state as
+            if (LB_TUTOR && set.tut == TUT_ASK) {    /* (LOAF BREAKER, 0.236, FLEXOR: RESET ALL as a first start: the screen state as
                                           * at power-on, the start screen, then the mode asked) */
                 memset(&ui, 0, sizeof ui);
                 keasy_pg = 0u;

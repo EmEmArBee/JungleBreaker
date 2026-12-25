@@ -1837,8 +1837,8 @@ static void settings_defaults(void)
     if (getenv("LOAF_ASK"))              /* (LOAF BREAKER, 0.229: the first start's question, for its scenario) */
         set.tut = 0xFDu;
 #else
-    set.novice = 1u;                     /* (TEST: BEGINNER to start, on the FM-1 and the web emulator) */
-    set.tut = 0xFDu;                     /* (LOAF BREAKER, 0.229: the mode asked first, tutor.c TUT_ASK; 0.211-0.228 the
+    set.novice = LB_TUTOR ? 1u : 0u;     /* (Jungle Breaker: EXPERT, nothing asked) */
+    set.tut = LB_TUTOR ? 0xFDu : 0u;                     /* (LOAF BREAKER, 0.229: the mode asked first, tutor.c TUT_ASK; 0.211-0.228 the
                                           * TUTORIAL straight away) */
 #endif
     set.sfx_kick = set.sfx_drop = set.sfx_len = 50u;   /* (TEST: REV BASS from 3/8 of the beat, a curve between) */
@@ -3333,6 +3333,23 @@ static uint32_t drum_bars(const pat_t *p, uint32_t d)   /* its bars played: 1, 2
         return kick_bars(p);
     return PAT_LEN(p) & LEN64[d] ? 4u : PAT_LEN(p) & LEN_BIT[d] ? 2u : 1u;
 }
+/* (Jungle Breaker) a break step's VELOCITY (0..3), FLAM and FILTER (-8..7) */
+#define SF_AT 184u                       /* (the FILTER's high bits, 2 a step: steps.b's last spare bytes) */
+static uint32_t sf_vel(uint32_t pi, uint32_t k) { return pats.p[pi % NPAT].st[k][2] >> 4 & 3u; }
+static uint32_t sf_flam(uint32_t pi, uint32_t k) { return pats.p[pi % NPAT].st[k][2] >> 3 & 1u; }
+static int32_t sf_filt(uint32_t pi, uint32_t k)
+{
+    uint32_t n = (uint32_t)(pats.p[pi % NPAT].st[k][2] >> 6) |
+                 (uint32_t)(steps.b[pi % NPAT][SF_AT + k / 4u] >> (k & 3u) * 2u & 3u) << 2;
+    return n >= 8u ? (int32_t)n - 16 : (int32_t)n;
+}
+static void sf_set(uint32_t pi, uint32_t k, uint32_t vel, uint32_t flam, int32_t filt)
+{
+    uint8_t *b = &pats.p[pi % NPAT].st[k][2], *h = &steps.b[pi % NPAT][SF_AT + k / 4u];
+    uint32_t n = (uint32_t)filt & 15u, at = (k & 3u) * 2u;
+    *b = (uint8_t)((*b & 7u) | (flam & 1u) << 3 | (vel & 3u) << 4 | (n & 3u) << 6);
+    *h = (uint8_t)((*h & ~(3u << at)) | (n >> 2) << at);
+}
 static void pat_step_of(uint32_t pi, uint32_t k)   /* step k of pattern pi, to the engine */
 {
     const uint8_t *b = pats.p[pi % NPAT].st[k];
@@ -3340,7 +3357,9 @@ static void pat_step_of(uint32_t pi, uint32_t k)   /* step k of pattern pi, to t
     s.slice = (int8_t)(b[0] >= 2u ? (int32_t)b[0] - 2 : BRK_NO_SLICE);
     s.on = (uint8_t)(b[0] != 0u);
     s.pitch = (int8_t)b[1];
-    s.flags = (uint8_t)(b[2] & 1u ? STEP_REVERSE : 0u);
+    s.flags = (uint8_t)((b[2] & 1u ? STEP_REVERSE : 0u) | (sf_flam(pi, k) ? STEP_FLAM : 0u));
+    s.vel = (uint8_t)sf_vel(pi, k);
+    s.filt = (int8_t)sf_filt(pi, k);
     s.ratchet = (uint8_t)(((b[2] >> 1) & 3u) + 1u);
     s.prob = 100u;
     s.rsv[0] = (uint8_t)sroll_of(pi, k);  /* (29 Nov 2026: its ROLL) */
@@ -3386,7 +3405,7 @@ static void pat_read_back(void)          /* the engine's steps into the pattern 
         brk_step_get(k, &s);
         b[0] = (uint8_t)(!s.on ? 0u : s.slice >= 0 ? (uint32_t)s.slice + 2u : 1u);
         b[1] = (uint8_t)s.pitch;
-        b[2] = (uint8_t)((b[2] & 0xF8u) | (s.flags & STEP_REVERSE ? 1u : 0u) |   /* (bits 3-7: the stab's, kept) */
+        b[2] = (uint8_t)((b[2] & 0xF8u) | (s.flags & STEP_REVERSE ? 1u : 0u) |   /* (bits 3-7: FLAM, VELOCITY, FILTER, kept) */
                          ((uint32_t)(s.ratchet ? s.ratchet - 1u : 0u) & 3u) << 1);
     }
 }

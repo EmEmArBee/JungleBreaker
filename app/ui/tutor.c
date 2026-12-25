@@ -52,7 +52,7 @@ static const struct {
 #define TUT_DONE 0xFEu
 #define TUT_WAIT 5000u                   /* (FLEXOR: a step done with a result to hear, 5 s before the next) */
 static uint32_t tut_ok;                  /* (a step done: when, |1; 0: none) */
-static int tut_on(void) { return !LB_CUSTOM && set.tut >= 1u && set.tut <= TUT_N; }   /* (the CUSTOM: none) */
+static int tut_on(void) { return LB_TUTOR && !LB_CUSTOM && set.tut >= 1u && set.tut <= TUT_N; }   /* (the CUSTOM: none) */
 /* what the steps watch (common.c's counters, counted where it happens: main.c, seq.c), against the step's start */
 static struct {
     uint32_t wk, padm, padn, kturn, sk4, lane, saves, home, kpre, t, fx, ovlk;

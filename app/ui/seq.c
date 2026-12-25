@@ -386,6 +386,8 @@ static void rec_move(int32_t d)
  * the slice again every 1/4 .. 1/64, through the RESTs after it, app.c sroll_*, brk.c sr_*), K4 CLEAR (five detents
  * right: every step back to the loop, no roll). A white key still held: K2 and K3 that key's step, the one it wrote.
  * Playing, the keys play as on HOME (REC writes them live, as ever); key 11 its own function */
+static uint8_t step_fxpg;                 /* (Jungle Breaker: the break step's knobs: 1 VELOCITY, FILTER, FLAM) */
+static int32_t step_sel_key = -1;
 static const char *const SROLL_NAME[BRK_SROLL_N] = {"OFF", "1/4", "3/16", "1/8", "3/32", "1/8T", "1/16", "1/16T",
                                                      "1/32", "1/64"};
 static int8_t step_hk = -1;              /* (the white key that wrote last, while held: its step) */
@@ -481,6 +483,7 @@ static void step_turn(int i, int32_t d)
             undo_mark(UNDO_CLEAR);
             for (s = 0; s < PAT_STEPS; s++) {
                 pat_now()->st[s][0] = 1u;
+                sf_set(set.pattern, s, 0u, 0u, 0);
                 sroll_set(set.pattern, s, 0u);
                 pat_step_out(s);
             }
@@ -721,6 +724,7 @@ static void seq_copy_bar(uint32_t to)
         if (sl < SL_KICK) {
             for (k = 0; k < 4u; k++)
                 p->st[b][k] = p->st[a][k];
+            sf_set(set.pattern, b, sf_vel(set.pattern, a), sf_flam(set.pattern, a), sf_filt(set.pattern, a));
             pat_step_out(b);
             continue;
         }
@@ -746,12 +750,13 @@ static void seq_rotate(int32_t d)
     pat_t *p = pat_now();
     uint32_t sl = ui.seq_lane % NSEQL, n = lane_len(p, sl), dr = sl_drum(sl), s, k;
     uint8_t on[64], sb[64], br[PAT_STEPS][4];
-    int8_t nt[64];
+    int8_t nt[64], sf[PAT_STEPS];
     undo_mark(UNDO_LANE + 5u);
     for (s = 0; s < n; s++) {            /* (the lane as it is) */
         if (sl < SL_KICK) {
             for (k = 0; k < 4u; k++)
                 br[s][k] = p->st[s][k];
+            sf[s] = (int8_t)sf_filt(set.pattern, s);
             continue;
         }
         on[s] = (uint8_t)(drum_bar(p, dr, s >> 4) >> (s & 15u) & 1u);
@@ -764,6 +769,7 @@ static void seq_rotate(int32_t d)
         if (sl < SL_KICK) {
             for (k = 0; k < 4u; k++)
                 p->st[s][k] = br[f][k];
+            sf_set(set.pattern, s, sf_vel(set.pattern, s), sf_flam(set.pattern, s), sf[f]);
             pat_step_out(s);
             continue;
         }
@@ -807,9 +813,12 @@ static void seq_key(uint32_t i)          /* a white key on SEQ: the step to edit
         lane_toggle(ui.seq_lane, i);
         return;
     }
+    if (step_sel_key == (int32_t)(ui.seq_lane * 16u + i) && ui.seq_step == (uint8_t)step_sel_key)
+        step_fxpg ^= 1u;                 /* (the step's key again: its other four knobs) */
+    step_sel_key = (int32_t)(ui.seq_lane * 16u + i);
     ui.seq_step = (uint8_t)(ui.seq_lane * 16u + i);
     seq_value(0, t);
-    say_int("STEP", (int32_t)ui.seq_step + 1, "");
+    say_int(step_fxpg ? "VEL FILT FLAM, STEP" : "STEP", (int32_t)ui.seq_step + 1, "");
     ui.redraw |= RG_BLOCKS | RG_FOOT;
 }
 /* 0 the whole pattern (SEQ x2's clear; SEL + REC elsewhere until 0.9.94), 1 SEL + REC on SEQ the lane shown;
@@ -824,7 +833,8 @@ static void seq_clear(int mode)
             if (mode != 1 || k / 16u == ui.seq_lane) {
                 p->st[k][0] = 1u;
                 p->st[k][1] = 0u;
-                p->st[k][2] &= 0xF8u;    /* (bits 3-7: the MELODY's, 0.200-0.208) */
+                sf_set(set.pattern, k, 0u, 0u, 0);
+                p->st[k][2] = 0u;
             }
     if (!mode) {
         for (k = SL_KICK; k < NSEQL; k++)
@@ -920,6 +930,23 @@ static void seq_value(int i, char *t)    /* the step edited: SLICE, PITCH, HITS,
         }
         return;
     }
+    if (step_fxpg) {                     /* (Jungle Breaker: VELOCITY, FILTER, FLAM) */
+        uint32_t k = ui.seq_step % PAT_STEPS;
+        static const char *const VN[4] = {"100%", "70%", "50%", "30%"};
+        int32_t f = sf_filt(set.pattern, k);
+        if (i == 0)
+            text_cat(t, VN[sf_vel(set.pattern, k)]);
+        else if (i == 1) {
+            if (!f)
+                text_cat(t, "OFF");
+            else {
+                text_cat(t, f < 0 ? "LP " : "HP ");
+                int_text(f < 0 ? -f : f, t + 3);
+            }
+        } else if (i == 2)
+            text_cat(t, sf_flam(set.pattern, k) ? "ON" : "OFF");
+        return;
+    }
     if (i == 0) {
         if (b[0] < 2u)
             text_cat(t, b[0] ? "LOOP" : "OFF");
@@ -960,6 +987,27 @@ static void seq_turn(int i, int32_t d)
     }
     if (ui.seq_lane >= SL_KICK) {
         lane_knob(i, d);
+        return;
+    }
+    if (step_fxpg && ui.seq_lane < SL_KICK) {   /* (Jungle Breaker: K1 VELOCITY, K2 FILTER, K3 FLAM) */
+        static const char *const SN[3] = {"VELOCITY", "FILTER", "FLAM"};
+        uint32_t k = ui.seq_step % PAT_STEPS, vel = sf_vel(set.pattern, k), flam = sf_flam(set.pattern, k);
+        int32_t f = sf_filt(set.pattern, k);
+        if (i > 2)
+            return;
+        undo_mark(UNDO_STEP);
+        if (i == 0)                      /* right louder */
+            vel = (uint32_t)clamp((int32_t)vel - (d > 0 ? 1 : -1), 0, 3);
+        else if (i == 1)                 /* left low-pass, right high-pass */
+            f = clamp(f + (d > 0 ? 1 : -1), -8, 7);
+        else
+            flam = d > 0;
+        sf_set(set.pattern, k, vel, flam, f);
+        pat_step_out(k);
+        set_dirty = 1u;
+        seq_value(i, t);
+        app_say(SN[i], t);
+        ui.redraw |= RG_BLOCKS | RG_FOOT;
         return;
     }
     if (i == 0)                          /* OFF, LOOP (follow the break), slices 1.. */
@@ -1221,7 +1269,7 @@ static void seq_picture(const brk_status_t *st, int32_t top)
                             now ? C_BLACK : v >= 2u ? C_HI : C_GRAY);
                 else if (v >= 2u)        /* (too small for its number: a mark) */
                     cv_rect(x + 1, y + ch / 2, w - 2, 1, now ? C_BLACK : C_HI);
-                if (p->st[k][2] & 7u && ch >= 6)   /* reversed or ratcheted: a mark */
+                if (p->st[k][2] && ch >= 6)   /* reversed or ratcheted: a mark */
                     cv_rect(x + 2, y + ch - 2, w - 4, 1, now ? C_BLACK : C_AMB);
                 continue;
             }
@@ -1588,7 +1636,7 @@ static void sv_brk_row(const brk_status_t *st, uint32_t half, int32_t y, int32_t
             text_cat(t, v ? "." : "-");
         cv_text(x + (w - text_w(&FONT_XS, t)) / 2, y + (ch - 10) / 2, &FONT_XS, t,
                 now ? C_BLACK : !edit ? C_DIM : v >= 2u ? C_HI : C_GRAY);
-        if (p->st[k][2] & 7u)
+        if (p->st[k][2])
             cv_rect(x + 2, y + ch - 2, w - 4, 1, now ? C_BLACK : C_AMB);
     }
 }

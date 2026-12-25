@@ -9,6 +9,7 @@
 #include "brk_fx.h"
 
 #include "lb_custom.h"                 /* (LB_CUSTOM: 1 on the branch perso/custom alone) */
+#define LB_TUTOR 0                     /* (Jungle Breaker: no TUTORIAL; 1 puts it back) */
 #if LB_CUSTOM                            /* (CUSTOM: no BEGINNER mode, no TUTORIAL: every read of the mode EXPERT's) */
 #define NOVICE 0u
 #else

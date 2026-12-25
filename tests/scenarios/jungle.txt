@@ -1,0 +1,33 @@
+# Jungle Breaker: no first-start question, the credit, and a break step's VELOCITY, FILTER and FLAM
+#   app/build/host/jungle-breaker_host tests/scenarios/jungle.txt app/build/scenarios
+splash
+wait 3000
+shot j0_start.png
+tap SEQ
+wait 200
+turn SELECT -2 80
+wait 100
+expect seqv 1
+turn ALGO -1 80
+wait 100
+expect seq_lane 0
+tapkey w0
+wait 100
+tapkey w0
+wait 100
+turn K1 -2
+turn K2 -5
+turn K3 1
+wait 100
+expect_msg FLAM
+shot j1_stepfx.png
+wav jungle.wav
+tap PLAY
+peakreset
+wait 2000
+expect peak_db_min -30
+shot j2_playing.png
+tap PLAY
+tapkey w0
+wait 100
+shot j3_stepmain.png
