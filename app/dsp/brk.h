@@ -213,6 +213,12 @@ void brk_pitch(float semitones);         /* -24..+24, on top of the tempo's repi
  * its length. Applies to every pitch in semitones (OCT, steps, a key's, the roll's and the freeze's); the tempo's
  * repitch, HALF, REVERSE's speed and the tape stop stay speed */
 void brk_pitch_mode(int keep_length, float grain_ms);
+/* Jungle Breaker: the momentary effects inside the voices. BRK_JF_KS: hat / percussion slices silent; BRK_JF_TSSS:
+ * kick / snare slices turned down; BRK_JF_METAL: a sampler's cyclic time stretch (factor), on the beat */
+#define BRK_JF_KS 1u
+#define BRK_JF_TSSS 2u
+#define BRK_JF_METAL 4u
+void brk_jungle_fx(uint32_t bits, float factor);
 void brk_half_master(int on);            /* GLOUPI BREAKS: HALF SPEED keeps the pitch (1, the start) or drops it */
 /* LOAF BREAKER: the VINYL BREAK pad (PAD_TAPESTOP) slows the break (1, the start), or not (0: the drums alone, the
  * app's kick_speed / perc_speed; the status's tape still runs) */

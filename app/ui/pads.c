@@ -418,8 +418,8 @@ static float flt_turn(float u, int32_t d, float s_right, float s_left, flt_lock_
 static void kick_flt_text(char *t)
 {
     t[0] = 0;
-    text_cat(t, set.kick_dj > 0 ? "HP " : set.kick_dj < 0 ? "LP " : "OFF");
-    if (set.kick_dj)
+    text_cat(t, set.kick_dj > 0 ? "HP " : "OFF");   /* Jungle Breaker: the break's high-pass */
+    if (set.kick_dj > 0)
         hz_text(brk_fx_drum_hz((float)set.kick_dj * 0.01f, dft_kind()), t + 3);   /* (0.9.67: its kind's) */
 }
 
@@ -432,10 +432,10 @@ static void kick_flt_turn(int32_t d)
     if (dft_kind() == BRK_DFT_SMOOTH)
         d *= 2;                          /* (0.9.68, FLEXOR: SMOOTH not reactive enough, a detent two) */
     float v = flt_turn((float)set.kick_dj * 0.01f, d, 0.02f, 0.16f, &lock_drum);
-    set.kick_dj = (int8_t)(int32_t)(v * 100.0f + (v < 0.0f ? -0.5f : 0.5f));
+    set.kick_dj = (int8_t)(v > 0.0f ? (int32_t)(v * 100.0f + 0.5f) : 0);
     changed();
     kick_flt_text(t);
-    app_say("DRUM FILTER", t);
+    app_say("BRK HP FILTER", t);
 }
 
 /* (0.9.50, FLEXOR: the kicks back on with KIL, the drums' filter OFF at once: never a drop filtered by mistake;
@@ -508,10 +508,11 @@ static void brk_flt_text(char *t)
 static void brk_flt_turn(int32_t d)
 {
     char t[16];
-    set.fx.dj = flt_turn(set.fx.dj, d, 0.3f, 0.16f, &lock_brk);   /* (left the low-pass, right the high-pass) */
+    set.fx.dj = brk_clampf(flt_turn(set.fx.dj, d, 0.3f, 0.16f, &lock_brk), -1.0f, 0.0f);   /* (Jungle Breaker: the
+                                          * low-pass alone; the high-pass is K3's) */
     changed();
     brk_flt_text(t);
-    app_say("DJ FILTER", t);
+    app_say("BRK LP FILTER", t);
 }
 
 /* the roll's decay: "DOWN 20%" each repeat quieter, "UP 20%" a swell, "OFF" */
@@ -1199,7 +1200,7 @@ static __attribute__((noinline)) void vn_band(const brk_status_t *st, int32_t to
     fx_disc(VN_CX, VN_CY, VN_R - 21, C_BLACK);
     for (r = VN_R - 25; r > 40; r -= 5)
         vn_circle(r, 0.0f, 3, C_LINE, top, 1);
-    fx_disc(VN_CX, VN_CY, 36, C_HI);     /* the label: the face, turning with the record */
+    fx_disc(VN_CX, VN_CY, 36, (uint16_t)(30u << 11 | 52u << 5));   /* the label: the face, turning with the record */
     if (VN_CY + 32 > top && VN_CY - 32 < top + FX_BAND)
         face_decode(face);               /* (its pixels decoded here: FACE_AC, 783 B) */
     for (y = VN_CY - 32; y < VN_CY + 32; y++) {
@@ -1213,8 +1214,8 @@ static __attribute__((noinline)) void vn_band(const brk_status_t *st, int32_t to
                 continue;
             v = face[((uint32_t)sy * FACE_N + (uint32_t)sx) >> 1];
             v = sx & 1 ? v & 15u : v >> 4;
-            if (v)
-                cv_pset(VN_CX + x, y, (uint16_t)((v * 2u) << 11 | (v * 4u) << 5 | v * 2u));
+            if (v)                   /* Jungle Breaker: its logo, black on yellow */
+                cv_pset(VN_CX + x, y, (uint16_t)((v * 2u) << 11 | (v * 7u / 2u) << 5));
         }
     }
     fx_disc(VN_CX, VN_CY, 2, C_BLACK);

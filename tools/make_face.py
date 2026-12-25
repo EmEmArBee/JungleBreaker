@@ -23,7 +23,7 @@ def write(out, px):
     assert ac_unpack(buf, SIZE, SIZE) == px, "the range coder does not give the pixels back"
     with open(out, "w") as f:
         f.write("/* SPDX-License-Identifier: MPL-2.0 */\n")
-        f.write("/* LOAF BREAKER: FACE, made by tools/make_face.py from loaf_breaker.webp: %d x %d, 16 greys (0 outside the\n"
+        f.write("/* LOAF BREAKER: FACE, made by tools/make_face.py from jungle_breaker_logo.png: %d x %d, 16 greys (0 outside the\n"
                 " * circle), each pixel range coded from its neighbours in %d bytes. Regenerate it with: tools/make_face.py\n"
                 " * art/loaf_breaker.webp app/face_data.h */\n" % (SIZE, SIZE, len(buf)))
         f.write("#pragma once\n#include <stdint.h>\n#define FACE_N %d\n" % SIZE)
@@ -45,7 +45,8 @@ def main():
         return
     from PIL import Image, ImageDraw, ImageOps
     src, out = sys.argv[1], sys.argv[2]
-    im = Image.open(src).convert("L").crop((CX - R, CY - R, CX + R, CY + R)).resize((SIZE, SIZE), Image.LANCZOS)
+    cx, cy, r = (int(v) for v in sys.argv[3:6]) if len(sys.argv) > 5 else (CX, CY, R)
+    im = Image.open(src).convert("L").crop((cx - r, cy - r, cx + r, cy + r)).resize((SIZE, SIZE), Image.LANCZOS)
     im = ImageOps.autocontrast(im, cutoff=1)
     m = Image.new("L", (SIZE, SIZE), 0)
     ImageDraw.Draw(m).ellipse((0, 0, SIZE - 1, SIZE - 1), fill=255)

@@ -124,7 +124,7 @@ static void global_value(int i, char *t)
         if (i == 0)                      /* (LOAF BREAKER, 0.237: the names nine letters at most, to fit its column) */
             text_cat(t, SKIN_NAME[skin_idx()]);
         else if (i == 1)                 /* (0.9.57, FLEXOR: KICK EQ, EXPERT's; WAVE ZOOM until 0.9.1) */
-            text_cat(t, keq_flat ? "OFF (FLAT)" : "ON");
+            text_cat(t, bend_vinyl() ? "VINYL" : "TEMPO");
         else if (i == 2)                 /* (TUTORIAL, left of BEGINNER) */
             text_cat(t, tut_on() ? "TUTORIAL" : NOVICE ? "BEGINNER" : "EXPERT");
         else
@@ -288,12 +288,10 @@ static void global_turn(int i, int32_t d)
             changed();                   /* (settings_apply: skin_apply) */
             app_say("SKIN", SKIN_NAME[skin_idx()]);
             ui.redraw = RG_ALL;
-        } else if (i == 1) {             /* (0.9.57, FLEXOR: K2 KICK EQ, every kick's EQ on (right) or left out, flat
-                                          * (left); the EQs untouched, nothing saved: ON at every start. K2 WAVE ZOOM
-                                          * until 0.9.1: HOME's SETTINGS) */
-            keq_flat = d < 0 ? 1u : 0u;
-            kick_apply();
-            app_say("KICK EQ", keq_flat ? "OFF (FLAT, ALL KICKS)" : "ON");
+        } else if (i == 1) {             /* Jungle Breaker: K2, what HOME's K4 bend does */
+            set.bkeys.bk[BK_VIEW] = (uint8_t)(d < 0 ? set.bkeys.bk[BK_VIEW] | 2u : set.bkeys.bk[BK_VIEW] & ~2u);
+            changed();
+            app_say("K4 BEND", bend_vinyl() ? "VINYL: PITCH + SPEED" : "TEMPO KEPT");
             ui.redraw |= RG_BLOCKS | RG_FOOT;
             return;
         } else if (i == 2) {             /* K3 MODE: right EXPERT, left BEGINNER (left again, the TUTORIAL; right from
@@ -720,11 +718,9 @@ static void draw_global(const brk_status_t *st)
         }
         cv_blit(0, 44);
         cv_begin(240, 52, C_BLACK);
-        if (!LB_NOKICK) {                /* (LOAF BREAKER BREAK: no kick) */
-            cv_text(6, 2, &FONT_T, "K2 KICK EQ", C_GRAY);   /* (0.9.57, FLEXOR: every kick's EQ, or none) */
-            cv_text(96, 2, &FONT_T, keq_flat ? "OFF (FLAT)" : "ON", keq_flat ? C_AMB : C_HI);
-            cv_text(96, 14, &FONT_XS, "ALL KICKS, ON AT START", C_DIM);
-        }
+        cv_text(6, 2, &FONT_T, "K2 BEND", C_GRAY);
+        cv_text(96, 2, &FONT_T, bend_vinyl() ? "VINYL" : "TEMPO", C_HI);
+        cv_text(96, 14, &FONT_XS, bend_vinyl() ? "PITCH AND SPEED" : "STAYS ON THE BEAT", C_DIM);
         cv_rect(0, 33, 240, 19, C_HI);   /* (3 Dec 2026, FLEXOR: "insister visuellement sur l'endroit dans GLO où changer
                                           * de mode de complexité (surligner)": the line lit, its card framed) */
         cv_text(6, 37, &FONT_T, "K3 MODE", C_BLACK);
@@ -892,7 +888,7 @@ static void hset_turn(int i, int32_t d)
     char t[16];
     if (i == 0) {
         ui.blocks = d > 0 ? 1u : 0u;     /* (right the slices, left the waveform) */
-        set.bkeys.bk[BK_VIEW] = ui.blocks;
+        set.bkeys.bk[BK_VIEW] = (uint8_t)((set.bkeys.bk[BK_VIEW] & ~1u) | ui.blocks);
     } else if (i == 1)                   /* (0.9.70, FLEXOR: RGB, SERATO, 3 BAND, BLUE) */
         set.wstyle = (uint8_t)clamp((int32_t)ws_style() + (d > 0 ? 1 : d < -1 ? (int32_t)d : -1), 0, WS_N - 1);   /* (the Studio: -3 back to RGB) */
     else if (i == 2)

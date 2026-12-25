@@ -5,7 +5,7 @@
 #include "brk_math.h"
 
 const char *const OVL_NAME[OVL_N] = {"DIVE", "RISE", "RADIO", "CRUSH", "LO-FI", "DIST", "RING", "CHOP",
-                                     "GATE", "DUCK", "PAN", "BOOM", "JET", "KICK X2", "KICK X4", "KICK TRI"};
+                                     "GATE", "DUCK", "PAN", "BOOM", "JET", "K&S", "TSSS", "METALIZER"};
 const char *const OVL_RATE_NAME[4] = {"1/4", "1/8", "1/16", "1/32"};
 const char *const OVL_SWEEP_NAME[4] = {"1/4 BAR", "1/2 BAR", "1 BAR", "2 BARS"};
 
@@ -22,6 +22,7 @@ static uint32_t wpos;
 typedef struct { float ic1, ic2; } svf_t;   /* a state-variable filter's state (TPT) */
 static svf_t sv[3][2];                   /* DIVE, RISE, RADIO; left, right */
 static float boom_lp[2], hold_v[2], chop_g = 1.0f, gate_g = 1.0f;
+static svf_t kv[2][2][2];                /* Jungle Breaker: K&S's low-pass, TSSS's high-pass (two in series, a side) */
 static uint32_t hold_n;
 static float ring_ph, jet_ph;
 static uint32_t sounding;
@@ -59,6 +60,7 @@ BRK_COLD void ovl_init(int16_t *buf)
         p_amt[i] = 100u;
     }
     p_on = 0u;
+    brk_jungle_fx(0u, 1.0f);
 }
 
 BRK_COLD void ovl_set(uint32_t on, const uint8_t *amount, uint32_t rate, uint32_t sweep)
@@ -70,6 +72,8 @@ BRK_COLD void ovl_set(uint32_t on, const uint8_t *amount, uint32_t rate, uint32_
     p_sweep = sweep & 3u;
     p_ret = sweep >> 4 & 7u;             /* (0.9.95: RISE's RETURN: 0 CUT, 1..4 1/4 bar .. 2 bars; 1 Dec 2026 5 1/16, 6 1/8) */
     p_on = on;
+    brk_jungle_fx((on >> OV_KX2 & 1u ? BRK_JF_KS : 0u) | (on >> OV_KX4 & 1u ? BRK_JF_TSSS : 0u) |
+                  (on >> OV_KTRI & 1u ? BRK_JF_METAL : 0u), 1.5f + 2.5f * (float)p_amt[OV_KTRI] * 0.01f);
 }
 
 uint32_t ovl_sounding(void) { return sounding; }
@@ -117,7 +121,7 @@ void ovl_process(float *l, float *r, uint32_t n, float beat, float spb, uint32_t
     uint32_t on = p_on & mask, i, k, act = 0u, rate = p_rate, own, na = 0u, j, jet, i0, i1;
     uint8_t ak[OVL_N];
     float amt[OVL_N], div = (float)(1u << rate), sweep_n = (float)(1u << p_sweep) * spb, inv = spb > 1.0f ? 1.0f / spb : 0.0f;
-    svc_t c_dive, c_rise, c_radio;
+    svc_t c_dive, c_rise, c_radio, c_ks, c_ts;
     float org[2][OVL_CH];                /* (JET heard: the input of the samples taken, for its line) */
     own = (mask >> OV_JET & 1u) != 0u;   /* (the line JET's pass's; 0.9.55: WOBBLE gone, JET its only reader) */
     {                                    /* (0.9.95, FLEXOR: RISE let go sweeps back down over RETURN, then fades) */
@@ -147,7 +151,7 @@ void ovl_process(float *l, float *r, uint32_t n, float beat, float spb, uint32_t
     for (k = 0; k < OVL_N; k++)          /* (16 Dec 2026: the effects on, in their order: the sample's loop over
                                           * these alone, not over the sixteen; the same sums in the same order) */
         if ((act >> k) & 1u) {
-            if (k >= OV_KX2) {           /* (KICK X2, X4, TRI: no sound here, their fades alone, as the loop did) */
+            if (k == OV_KTRI) {          /* (METALLIZER: in the break's voices, brk.c; its fade alone here) */
                 for (i = 0; i < n; i++)
                     env[k] = brk_clampf(env[k] + ((on >> k) & 1u ? RAMP : -RAMP), 0.0f, 1.0f);
                 held[k] += n;
@@ -176,6 +180,8 @@ void ovl_process(float *l, float *r, uint32_t n, float beat, float spb, uint32_t
         svc(&c_dive, 18000.0f * brk_exp2f_c(-td * (2.0f + 5.5f * amt[OV_DIVE])), 0.8f + 0.9f * amt[OV_DIVE]);
         svc(&c_rise, 20.0f * brk_exp2f_c(tr * (3.0f + 5.5f * amt[OV_RISE])), 0.8f + 0.9f * amt[OV_RISE]);
         svc(&c_radio, 1300.0f, 1.2f + 3.0f * amt[OV_RADIO]);
+        svc(&c_ks, 3200.0f, 0.707f);
+        svc(&c_ts, 5500.0f, 0.707f);
     }
     /* (18 Dec 2026) an effect at a time over the block: each sample still goes through the effects in their order and
      * each effect's state moves as it did, the same sums in the same order (bit for bit). The loop over the effects
@@ -198,7 +204,26 @@ void ovl_process(float *l, float *r, uint32_t n, float beat, float spb, uint32_t
             held[k] += i1 - i0;
             if (k <= OV_RADIO)           /* (the filters: their states in locals, a function of their own) */
                 ev = ov_flt(k, sv[k], k == OV_DIVE ? &c_dive : k == OV_RISE ? &c_rise : &c_radio, l, r, i0, i1, ev, dr, a);
-            else
+            else if (k == OV_KX2 || k == OV_KX4) {   /* Jungle Breaker: K&S, TSSS */
+                const svc_t *q = k == OV_KX2 ? &c_ks : &c_ts;
+                svf_t (*s)[2] = kv[k - OV_KX2];
+                for (i = i0; i < i1; i++) {
+                    float *io[2] = {&l[i], &r[i]};
+                    uint32_t c;
+                    e = ev = brk_clampf(ev + dr, 0.0f, 1.0f);
+                    if (e <= 0.0f)
+                        continue;
+                    for (c = 0; c < 2u; c++) {
+                        float x = *io[c], y = x, lp, bp, hp;
+                        uint32_t st;
+                        for (st = 0; st < 2u; st++) {
+                            svf(&s[c][st], q, y, &lp, &bp, &hp);
+                            y = k == OV_KX2 ? lp : hp;
+                        }
+                        *io[c] = x + (y * (k == OV_KX4 ? 1.6f : 1.0f) - x) * e * a;
+                    }
+                }
+            } else
                 for (i = i0; i < i1; i++) {
                     float bp_ = beat + (float)i * inv, ph;
                     uint32_t c;

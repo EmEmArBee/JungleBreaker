@@ -23,8 +23,7 @@ static void ovl_push(void)
 {
     uint32_t on = ovl_held | ovl_latched | ovl_pad_bits();
     ovl_set(on, set.ovl_amt, set.ovl_rate, set.ovl_sweep);
-    kick_ovl = (uint8_t)(LB_NOKICK ? 0u : on >> OV_KX2 & 7u);   /* (0.9.55, FLEXOR: KICK X2, X4, TRI: the render's, as
-                                          * the black keys; LOAF BREAKER BREAK none) */
+    kick_ovl = 0u;                       /* Jungle Breaker: K&S, TSSS, METALLIZER instead (dsp/ovl.c, brk.c) */
 }
 static int ovl_ok(uint32_t e)            /* (an ARP effect the edition has: LOAF BREAKER BREAK v2, 19 Dec 2026, FLEXOR: "enlève
                                           * ... les fonctions ARP qui servent pour les kicks x2, x4, triplets": none of the

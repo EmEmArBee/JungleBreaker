@@ -78,6 +78,8 @@ typedef struct {
     /* the slice's own effect (brk_slicefx), set as it starts */
     uint8_t fxt, kk;                     /* (kk: begun on a step with a kick, BREAK MIX's ON KICK) */
     float lvl, echo, verb;               /* its level; its throws */
+    float mz_at;                         /* Jungle Breaker: METALLIZER: where the voice began, and samples since */
+    uint32_t mz_t;
     float f1, f2, fa1, fa2, fa3, fk;     /* LO-PASS / HI-PASS: a TPT state-variable filter */
     float fq, fstep, fph, fhold;         /* CRUNCH: levels, the rate's step, phase, held; RING: fstep, fph, fq = mix */
     float fg;                            /* DRIVE: gain */
@@ -423,6 +425,8 @@ BRK_COLD static float voice_start_in(voice_t *pv, int *pc, const brk_break_t *b,
     n->amp_to = gain;
     n->amp_step = gain / FADE_IN;
     n->env = n->env_k = 1.0f;
+    n->mz_at = n->pos;
+    n->mz_t = 0u;
     n->loop = 0;
     n->wrap = (uint8_t)p_playing;        /* (6 Dec 2026, FLEXOR: "des micro coupures ... chaos, break seq, vary": backwards
                                           * too it runs on, back through the slices before, until the next trigger; it
@@ -1531,12 +1535,34 @@ static void role_gains(const brk_break_t *b)   /* (once a block) */
         rg_prx[j] = ds_mode < 4u || (rg_bb && !(r >> BRK_ROLE_SNARE & 1u)) ? rg_pr[j] : 0.0f;
     }
 }
+static volatile uint32_t p_jf;
+static volatile float p_mzf = 3.0f;
+void brk_jungle_fx(uint32_t bits, float factor)
+{
+    p_mzf = brk_clampf(factor, 1.0f, 8.0f);
+    p_jf = bits;
+}
+#define MZ_CYCLE 560u                    /* samples (~13 ms): the grain that rings like an S950 / S1000 stretch */
+#define MZ_FADE 40u
 static float voice_tick(const brk_break_t *b, voice_t *o, float inc, float pf)   /* (18 Dec 2026: an active voice's
                                           * sample, its sums the caller's, voice_sum: no call for a voice silent, the
                                           * sums in registers, the same values in the same order) */
 {
     float x;
-    if (pf > 0.9999f && pf < 1.0001f)
+    uint32_t jf = p_jf;
+    if (jf & BRK_JF_METAL) {             /* each cycle read again from 1 / factor as far in: the pitch and the time kept */
+        uint32_t tm = o->mz_t % MZ_CYCLE, t0 = o->mz_t - tm;
+        float at = o->mz_at + o->dir * inc * ((float)t0 / p_mzf + (float)tm * pf);
+        uint32_t edge = tm < MZ_CYCLE - tm ? tm : MZ_CYCLE - tm;
+        while (at >= (float)b->len)
+            at -= (float)b->len;
+        while (at < 0.0f)
+            at += (float)b->len;
+        x = hermite(b, at);
+        if (edge < MZ_FADE)
+            x *= (float)edge * (1.0f / (float)MZ_FADE);
+        o->g_pos[0] = o->g_pos[1] = o->pos;
+    } else if (pf > 0.9999f && pf < 1.0001f)
         x = hermite(b, o->pos);
     else {
         float g = p_grain, half = 0.5f * g, ph0 = o->g_age / g, ph1 = ph0 + 0.5f, step = inc * pf * o->dir;
@@ -1560,6 +1586,16 @@ static float voice_tick(const brk_break_t *b, voice_t *o, float inc, float pf)  
     if (o->slice >= 0 && o->slice < (int32_t)BRK_MAX_SLICES)
         x *= o->kk ? rg_sl[o->slice] : rg_slx[o->slice];   /* (BREAK MIX: 1 bit for bit; ON KICK: a slice begun on
                                           * a kick's step alone) */
+    o->mz_t++;
+    if (jf & (BRK_JF_KS | BRK_JF_TSSS) && o->slice >= 0 && o->slice < (int32_t)BRK_MAX_SLICES &&
+        (uint32_t)o->slice < b->nslices) {
+        uint32_t r = b->roles[o->slice];
+        uint32_t ks = r & (1u << BRK_ROLE_KICK | 1u << BRK_ROLE_SNARE);
+        if (jf & BRK_JF_KS && !ks && r)          /* a slice of hats / percussion alone */
+            x = 0.0f;
+        if (jf & BRK_JF_TSSS && ks)              /* a kick or a snare in it: -8 dB, its top kept by the high-pass */
+            x *= 0.4f;
+    }
     x = voice_fx_run(o, x) * o->amp * o->env;   /* the slice's own effect and level, then the voice's fade (0.9.50:
                                           * and a key's DECAY) */
     o->env *= o->env_k;

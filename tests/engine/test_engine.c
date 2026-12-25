@@ -3231,8 +3231,14 @@ static void test_ovl(void)
         CHECK(df > 0.01f, "OVERLAY %s: audible (%.4f off the dry sound)", OVL_NAME[k], df);
     }
     ovl_init(ovl_buf);
-    ovl_run(7u << OV_KX2, 0u, 22050u, 2000.0f, &pk, &df);
-    CHECK(df < 1e-6f, "OVERLAY KICK X2, X4, TRI: the sound as it is (%.6f off)", df);
+    ovl_run(1u << OV_KTRI, 0u, 22050u, 2000.0f, &pk, &df);
+    CHECK(df < 1e-6f, "OVERLAY METALLIZER: nothing on the mix, it is in the break's voices (%.6f off)", df);
+    ovl_init(ovl_buf);
+    ovl_run(1u << OV_KX2, 0u, 88200u, 8000.0f, &pk, &df);
+    CHECK(pk < 0.15f, "OVERLAY K&S: the hats' top gone (peak %.3f)", pk);
+    ovl_init(ovl_buf);
+    ovl_run(1u << OV_KX4, 0u, 88200u, 97.0f, &pk, &df);
+    CHECK(pk < 0.1f, "OVERLAY TSSS: the kick's low end gone (peak %.3f)", pk);
     ovl_init(ovl_buf);
     ovl_run(1u << OV_DIVE, 0u, 88200u, 8000.0f, &pk, &df);
     CHECK(pk < 0.15f, "OVERLAY DIVE: an 8 kHz tone down past the sweep (peak %.3f of ~0.6)", pk);

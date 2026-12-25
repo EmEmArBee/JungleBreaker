@@ -2095,17 +2095,62 @@ static void perc_apply(void)             /* all the drums' voices for the engine
     perc_set_lab(PV_HAT, lab_cur(PV_HAT));
     perc_set_lab(PV_CLAP, lab_cur(PV_CLAP));
 }
+/* Jungle Breaker: HOME's K4, a pitch bend while it turns. TEMPO: the break keeps its time (KEEP LENGTH's grains);
+ * VINYL (SYSTEM > SETUP K2): pitch and speed together. It glides back once the knob rests. */
+static float bend_st;
+static uint32_t bend_ms, bend_at;
+static uint32_t bend_vinyl(void) { return set.bkeys.bk[BK_VIEW] >> 1 & 1u; }
+static void bend_apply(void)
+{
+    brk_pitch((float)(set.pitch + nte_bs) + bend_st);
+    brk_pitch_mode(bend_st != 0.0f ? !bend_vinyl() : pitch_keeps(), (float)(set.grain_ms ? set.grain_ms : 30u));
+}
+static void bend_turn(int32_t d)
+{
+    bend_st = brk_clampf(bend_st + 0.6f * (float)d, -12.0f, 12.0f);
+    bend_ms = bend_at = plat_ms();
+    bend_apply();
+}
+static void bend_text(char *t)
+{
+    float v = bend_st;
+    int32_t x = (int32_t)(v * 10.0f + (v < 0.0f ? -0.5f : 0.5f)), a = x < 0 ? -x : x;
+    if (!x) {
+        t[0] = 'O'; t[1] = 'F'; t[2] = 'F'; t[3] = 0;
+        return;
+    }
+    *t++ = x < 0 ? '-' : '+';
+    if (a >= 100)
+        *t++ = (char)('0' + a / 100);
+    *t++ = (char)('0' + a / 10 % 10);
+    *t++ = '.';
+    *t++ = (char)('0' + a % 10);
+    *t++ = ' '; *t++ = 'S'; *t++ = 'T';
+    *t = 0;
+}
+static int bend_tick(uint32_t now)      /* every frame: held 180 ms, then back to 0 in about 1/4 s; 1: it moved */
+{
+    uint32_t dt = now - bend_at;
+    if (bend_st == 0.0f || now - bend_ms < 180u || !dt)
+        return 0;
+    bend_at = now;
+    bend_st *= brk_exp2f_c(-(float)(dt > 100u ? 100u : dt) * (1.0f / 45.0f));
+    if (bend_st < 0.1f && bend_st > -0.1f)
+        bend_st = 0.0f;
+    bend_apply();
+    return 1;
+}
 static void settings_apply(void)
 {
     brk_tempo((float)set.tempo_x10 * 0.1f);
     brk_half_time(set.bkeys.bk[BK_BHALF] & 3u);   /* (LOAF BREAKER, 0.256: SYSTEM › MIDI K4 BREAK TIME) */
-    brk_pitch((float)(set.pitch + nte_bs));   /* (8 Dec 2026: an NTE key's TARGET BREAK on top) */
+    brk_pitch((float)(set.pitch + nte_bs) + bend_st);   /* (8 Dec 2026: an NTE key's TARGET BREAK on top) */
     brk_swing((float)set.swing * 0.01f);
     brk_gen(&set.gen);
     fx_apply();
     set.pads.roll_pitch = 0.0f;          /* LOAF BREAKER: the rolls' pitch gone (an older save's: off) */
     brk_padset(&set.pads);
-    brk_pitch_mode(pitch_keeps(), (float)(set.grain_ms ? set.grain_ms : 30u));
+    brk_pitch_mode(bend_st != 0.0f ? !bend_vinyl() : pitch_keeps(), (float)(set.grain_ms ? set.grain_ms : 30u));
     brk_half_master(!(set.half_mt_off & 1u));
     brk_vinyl((set.vinyl & 3u) != 2u);
     brk_gate((float)(set.gate ? set.gate : 100u) * 0.01f);
@@ -4973,6 +5018,7 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
         brk_duck_part(set.duck && set.duck_what != 2u ? duck_pt : 0, dspare());   /* (5 Dec 2026: what the DUCK
                                           * spares, D SPARE) */
         brk_render(mono, m);
+        brk_fx_drums_dj(mono, 0, m, (float)set.kick_dj * 0.01f);   /* Jungle Breaker: HOME's BRK HP FLT */
 #if LB_NOBRK                             /* (LOAF KICKER: the break's engine kept as the clock, never heard) */
         memset(mono, 0, sizeof(float) * m);
 #endif
@@ -5618,8 +5664,6 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
             brk_fx_drum_type(dft_kind());   /* (0.9.67: its kind) */
             brk_fx_brk_type(set2.bft < BRK_DFTS ? set2.bft : BRK_DFT_CLASSIC);   /* (0.9.97: MIX › FILTERS) */
             brk_fx_reso(set2.freso);
-            brk_fx_drums_dj(kick, perc, m, (float)set.kick_dj * 0.01f);   /* HOME's DRUM FLT (LOAF BREAKER: every drum,
-                                          * not the break) */
             build_p = b_on ? (build_len ? (float)b_steps / (float)build_len : 1.0f) : -1.0f;
             gap_live = (uint8_t)(b_on && gap_now && b_gapm != 1u);   /* (29 Nov 2026: the GAP's silence, the break
                                           * quiet: a break asked during the build goes in then) */

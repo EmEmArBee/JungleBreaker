@@ -421,12 +421,10 @@ static void knob_turn(int k, int32_t d)
             brk_flt_turn(d);             /* (LOAF BREAKER: a low-pass alone, pads.c) */
         else if (k == EN_K3)             /* GLOUPI BREAKS: the kick's own DJ filter (CHOPPAH: FX) */
             kick_flt_turn(d);            /* (LOAF BREAKER: SEQ's K2 the same) */
-        else                             /* GLOUPI BREAKS: the kick's SUB decay (EDIT's; CHOPPAH: COMPLEXITY, on
-                                          * GENERATOR alone now); 0.9.86: the knob function ARP › HOME K4 gives it */
-        {
-            if (LB_NOKICK && !sk_brk(home_k4()))   /* (LOAF BREAKER BREAK: none of the kick's) */
-                return;
-            sk_home = 1u;                /* (17 Dec 2026, FLEXOR: SUB DECAY there twice as fast, 4 % a detent (18 Dec: 2.5, 5 %, before)) */
+        else if (home_k4() == 10u)       /* Jungle Breaker: a momentary pitch bend, back when the knob stops */
+            bend_turn(d);
+        else {                           /* (ARP › HOME K4 gave it another function) */
+            sk_home = 1u;
             selk_turn(home_k4(), 0, d);
             sk_home = 0u;
         }
@@ -3502,6 +3500,8 @@ static void knob_value(int i, char *t)  /* the page's knob i (0..3), as shown un
 #endif
         else if (i == 1)                 /* the break's DJ filter (LOAF BREAKER: a low-pass) */
             brk_flt_text(t);
+        else if (home_k4() == 10u)       /* Jungle Breaker: the pitch bend */
+            bend_text(t);
         else if (!LB_NOKICK || sk_brk(home_k4()))   /* GLOUPI BREAKS: the kick's SUB decay; 0.9.86 ARP › HOME K4's function */
             selk_value(home_k4(), 0, t);
     } else if (ui.page == PG_KEQ)
@@ -4059,6 +4059,10 @@ static float foot_norm(int i)            /* the page's knob i, 0..1, or -1 (no g
         if (i == 0)
             return set.gate && set.gate < 100u ? (float)set.gate * 0.01f : 1.0f;   /* (OFF: all of each slice, at the
                                           * top: 95 % next to it, FLEXOR) */
+        if (i == 3 && home_k4() == 10u) {   /* Jungle Breaker: the bend, centre at rest */
+            foot_bip = 1u;
+            return 0.5f + bend_st * (1.0f / 24.0f);
+        }
         if (LB_NOKICK && i == 3 && !sk_brk(home_k4()))   /* (LOAF BREAKER BREAK: blank) */
             return -1.0f;
         if (i == 3) {                    /* (0.9.86: ARP › HOME K4's function) */
@@ -4107,7 +4111,7 @@ static float foot_norm(int i)            /* the page's knob i, 0..1, or -1 (no g
 /* the page's knob i (0..3) name, as the foot shows it (LOAF BREAKER 0.9.43: the editor's too) */
 static const char *knob_name(int i)
 {
-    static const char *const KN[NPAGES][4] = {{"GATE", "BRK FLT", "DRUM FLT", "SUB DECAY"},
+    static const char *const KN[NPAGES][4] = {{"GATE", "BRK LP FLT", "BRK HP FLT", "BEND"},
                                               {"CMPLX", "ANCHOR", "ROLL", "FILL"},
                                               {"P1", "P2", "P3", "MIX"},
                                               {"CLOCK IN", "CLOCK OUT", "", LB_CUT_METRO ? "" : "BPM FINE"},   /* (0.9.81: BPM FINE TUNE, the foot too narrow for it) */
@@ -4129,7 +4133,7 @@ static const char *knob_name(int i)
     static const char *const KN_GROOVE[4][4] = {{"FX", "DRUMS", "DUCKS", "ROLL"}, {"COMP", "RATIO", "DUCK", "MAX OUT"},
                                                 {"C ATTACK", "C RELEASE", "D RELEASE", "D SPARE"},
                                                 {"BREAK FLT", "DRUM FLT", "RESO", "KICK SW"}};   /* (0.9.97: FILTERS) */
-    static const char *const KN_MORE[3][4] = {{"SKIN", "KICK EQ", "MODE", "AUTO SAVE"},   /* SETUP (K2 WAVE ZOOM: HOME's
+    static const char *const KN_MORE[3][4] = {{"SKIN", "K4 BEND", "MODE", "AUTO SAVE"},   /* SETUP (K2 WAVE ZOOM: HOME's
                                       * SETTINGS, 0.9.2) */
                                               {LB_CUT_SFX ? "" : "EFFECT", LB_CUT_SFX ? "" : "ON / OFF", "ROLL VIEW", ""},   /* (LOAF BREAKER: EFFECTS; K3 DRUM FILTER, K4 KICK
                                           * SWITCH until 0.9.96: MIX › FILTERS since, FLEXOR; */
@@ -4402,8 +4406,7 @@ void app_ui_init(void)
     home_flat = 1u;                      /* (18 Dec 2026: the simulator's scenarios, written on HOME's one round) */
 #endif
 #if CH_LOGO
-    if (splash_t <= 1u)                  /* LOAF BREAKER: the splash stays (no clock when it was drawn: from now) */
-        splash_t = plat_ms() | 1u;
+    splash_t = plat_ms() | 1u;           /* Jungle Breaker: from now, so the glitch plays however long start-up took */
 #else
     lcd_fill(0, 0, 240, 240, C_BLACK);
 #endif
@@ -4635,6 +4638,8 @@ void app_frame(void)
         }
     }
     break_poll();
+    if (bend_tick(now) && ui.page == PG_HOME)
+        ui.redraw |= RG_FOOT;
     if (splash_t) {                      /* LOAF BREAKER: the splash 1.5 s, then the start screen from its start */
         if (now - splash_t < 1500u) {
             static uint32_t gl_drawn;    /* (the glitch, settling in the first 700 ms, a frame each 40 ms) */
