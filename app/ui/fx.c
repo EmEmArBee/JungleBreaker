@@ -48,7 +48,7 @@ static void bmx_turn(int i, int32_t d)
 {
     char t[16];
     if (i == 3) {
-        bmx_b[3] = (uint8_t)clamp((int32_t)bmx_act() + (d > 0 ? 1 : -1), 0, 5);
+        bmx_b[3] = (uint8_t)(d > 0 ? 3u : 0u);   /* (Jungle Breaker: OFF or ALWAYS, the rest followed the kick) */
         if (bmx_b[3])
             bmx_last = (uint8_t)bmx_b[3];
     } else if (i >= 0 && i < 3) {        /* (FLEXOR: "1,5x plus vite": 3 of 100 a detent, 2 before) */

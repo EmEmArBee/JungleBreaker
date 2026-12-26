@@ -501,7 +501,7 @@ static void ovl_value(int i, char *t)
         text_cat(t, " %");
     } else if (i == 1)                   /* (0.9.50, FLEXOR: K2 this effect's THRU: BREAK, KICK, THRU; K3 its RATE or
                                           * SWEEP, the one it has) */
-        text_cat(t, ARP_THRU[arp_route(ovl_last)]);
+        text_cat(t, LB_NOKICK ? "" : ARP_THRU[arp_route(ovl_last)]);
     else if (i == 2) {
         int tk = ovl_time_kind(ovl_last);
         text_cat(t, tk == 1 ? OVL_RATE_NAME[set.ovl_rate & 3u] : tk == 2 ? OVL_SWEEP_NAME[set.ovl_sweep & 3u] : "-");
@@ -539,6 +539,8 @@ static void ovl_turn(int i, int32_t d)
     if (i == 0) {
         uint8_t *a = &set.ovl_amt[ovl_last & 15u];
         *a = (uint8_t)clamp((int32_t)*a + d * 2, 0, 100);
+    } else if (i == 1 && LB_NOKICK) {
+        return;
     } else if (i == 1) {
         arp_thru_turn(ovl_last, d);
         ui.redraw |= RG_BLOCKS | RG_FOOT;

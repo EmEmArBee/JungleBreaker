@@ -2,13 +2,14 @@
 /* CHOPPAH: the MIXER (LFO): the break, the kick, the snare and hat, FX; swing and the drums' route. (Part of
  * app.c's unity: included there in order.) */
 
+static const uint8_t MIX_ORD[6] = {6u, 0u, 2u, 3u, 4u, 5u};   /* Jungle Breaker: HAMMERHEAD first; no ROUTING */
 /* the MIXER's knob i on half h, as the foot and the strip show it */
 static void selk_value(uint32_t f, int i, char *t);
 static void mix_value(uint32_t h, int i, char *t)
 {
     t[0] = 0;
     if (h == 6u) {                       /* (5 Dec 2026, FLEXOR: crossbreed) CROSS: AMOUNT, LENGTH, RETURN, ON */
-        xb_value(0u, i, t);
+        pct_text((float)hh_get((uint32_t)i & 3u) * 0.05f, t);
         return;
     }
     if (h == 5u) {                       /* (5 Dec 2026, FLEXOR) BRK MIX: KICK, SNARE, HAT, ACTIVE */
@@ -56,7 +57,11 @@ static void mix_value(uint32_t h, int i, char *t)
             text_cat(t, ROLL_THRU_NAME[set.pads.rsv[0] % 3u]);   /* (0.9.40: the rolls' THRU) */
         return;
     }
-    if (i == 0) {
+    if (i == 1) {
+        pct_text(set.fx.wet, t);
+    } else if (i == 2) {
+        return;
+    } else if (i == 0) {
         int_text(set.brk_level, t);
         text_cat(t, "%");
     } else if (i < 3)                    /* (K4: the MELODY's, 0.200-0.208; the ARP's route in 0.9.29-0.9.30, SENDS'
@@ -101,10 +106,10 @@ static void mix_picture(int32_t top)
 #define MX_K4 "SPEAKER"                  /* (0.9.98) */
 #endif
 #if LB_NOKICK                             /* (LOAF BREAKER BREAK v2: no kick, nothing to duck with: main.c nk_cut's) */
-    static const char *const NAME[7][4] = {{"BREAK", "", "PERC", MX_K4}, {"FX", "DRUMS", "", ""},
+    static const char *const NAME[7][4] = {{"BREAK", "FX", "", MX_K4}, {"FX", "DRUMS", "", ""},
                                            {"COMP", "RATIO", "", "MAX OUT"},
                                            {"C ATTACK", "C RELEASE", "", ""},
-                                           {"BREAK FLT", "DRUM FLT", "RESO", ""},
+                                           {"LP FLT", "HP FLT", "RESO", ""},
 #else
     static const char *const NAME[7][4] = {{"BREAK", "KICK", "PERC", MX_K4}, {"FX", "DRUMS", "DUCKS", "ROLL"},
                                            {"COMP", "RATIO", "DUCK", "MAX OUT"},
@@ -112,7 +117,7 @@ static void mix_picture(int32_t top)
                                            {"BREAK FLT", "DRUM FLT", "RESO", "KICK SW"},
 #endif
                                            {"KICK", "SNARE", "HAT", "ACTIVE"},
-                                           {"AMOUNT", "LENGTH", "RETURN", "ON"}};
+                                           {"CHAOS", "GLITCH", "MUTATE", "WET"}};
     uint32_t c;
     cv_oy = -top;                        /* (this strip's rows of the picture) */
     for (c = 0; c < 4u; c++) {
@@ -122,28 +127,13 @@ static void mix_picture(int32_t top)
         if (NAME[ui.mpage % 7u][c][0])
             cv_text(x + 6, 1, &FONT_XS, NAME[ui.mpage % 7u][c], C_GRAY);
     }
-    if (ui.mpage == 6u) {                /* CROSS (5 Dec 2026): a kick over 300 ms, what is kept in the kick's colour,
-                                          * what the snare takes in the snare's; the kick's gain a white line */
-        int32_t x, L = XB_MS[xb_len()], R = XB_MS[xb_ret()], amt = (int32_t)xb_amt(), y0 = MX_Y + MX_H;
-        cv_rect(0, MX_Y, 240, MX_H, C_BLOCK);
-        for (x = 0; x < 232; x++) {
-            float t = (float)x * (300.0f / 232.0f), e = brk_exp2f_c(-t * (1.0f / 90.0f)), g = 1.0f, a = (float)amt * 0.05f;
-            int32_t he, hk;
-            if (t < 1.0f)
-                g = 1.0f - a * t;
-            else if (t < (float)L)
-                g = 1.0f - a;
-            else if (t < (float)(L + R)) {
-                float q = (t - (float)L) / (float)R;
-                g = 1.0f - a * (1.0f - q * q * (3.0f - 2.0f * q));
-            }
-            he = (int32_t)(e * (float)(MX_H - 6));
-            hk = (int32_t)(e * g * (float)(MX_H - 6));
-            if (he > hk)
-                cv_rect(4 + x, y0 - he, 1, he - hk, DR_COL[1]);   /* (the attack the snare takes) */
-            if (hk)
-                cv_rect(4 + x, y0 - hk, 1, hk, DR_COL[0]);
-            cv_rect(4 + x, y0 - 1 - (int32_t)(g * (float)(MX_H - 6)), 1, 1, C_WHITE);
+    if (ui.mpage == 6u) {                /* HAMMERHEAD: four faders, lit white while it glitches */
+        for (c = 0; c < 4u; c++) {
+            int32_t x = (int32_t)c * 60 + 23, h = (int32_t)hh_get(c) * MX_H / 20;
+            cv_rect(x, MX_Y, 14, MX_H, C_BLOCK);
+            if (h)
+                cv_rect(x + 2, MX_Y + MX_H - h, 10, h, hh_active ? C_WHITE : C_HI);
+            cv_rect(x - 1, MX_Y + MX_H - h - 1, 16, 2, C_WHITE);
         }
         return;
     }
@@ -164,7 +154,9 @@ static void mix_picture(int32_t top)
                                           * 6 Dec 2026, FLEXOR: "que tout soit parfaitement cadré": 52 x 16, the name
                                           * centred in it, the six down to the cards) */
             int sel = bmx_act() == j;
-            int32_t by = 15 + (int32_t)j * 17;
+            int32_t by = 15 + (int32_t)(j ? 1 : 0) * 17;
+            if (j != 0u && j != 3u)
+                continue;
             cv_rect(183, by, 55, 16, sel ? C_BLOCK_HI : C_BLOCK);
             text_in(183, by, 55, 16, BMX_ACT_NAME[j], sel ? C_BLACK : C_GRAY, 1, 0);   /* (15 Dec 2026: on its ink) */
         }
@@ -243,12 +235,8 @@ static void mix_picture(int32_t top)
     }
     mix_fader(10, (float)set.brk_level * 0.01f, set.brk_level > 0u);
     mix_meter(30, meter_brk);
-    if (!LB_NOKICK) {
-        mix_fader(70, set.kick.volume, set.kick.volume > 0.0f);
-        mix_meter(90, meter_kick);
-    }
-    mix_fader(130, set.perc.volume, set.perc.volume > 0.0f);
-    mix_meter(150, meter_perc);
+    mix_fader(70, set.fx.wet, set.fx.wet > 0.005f);
+    
 #if !LB_BIG
     {                                    /* (0.9.98: SPEAKER, the one taken lit; the speaker cut now: its box white) */
         uint32_t j;

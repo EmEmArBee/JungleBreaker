@@ -1225,6 +1225,9 @@ BRK_COLD static void step_shape(float gain)
 }
 /* RANDOM's roll (CHOPPAH's three modes): SHUFFLE any slice, DRIFT 1..RANGE slices from the loop's, TWIST any slice
  * with, now and then, reversed, the last one again, or two hits in the step */
+static float p_mut;                      /* HAMMERHEAD's MUTATE */
+static int32_t mut_prev = -1;
+void brk_mutate(float chance) { p_mut = chance; }
 static uint32_t rnd_at_step;             /* (the screen's: what the last roll did) */
 static int8_t rnd_grid_s, rnd_slice_s, rnd_pitch_s;
 static uint8_t rnd_twist_s;
@@ -1447,6 +1450,24 @@ BRK_COLD static void on_step_in(const brk_break_t *b)   /* (8 Dec 2026: a step's
         if (p->flags & STEP_REVERSE)
             rev ^= 1;
         step_pitch = (float)p->pitch;
+        {                                /* (Jungle Breaker: HAMMERHEAD, this step only: the pattern is not touched) */
+            int32_t own = s;
+            if (p_mut > 0.0f && brk_randf(&rng) < p_mut && b->nslices > 1u) {
+                static const int8_t MP[4] = {-7, -5, 5, 7};
+                uint32_t k = brk_rand(&rng) % 4u;
+                if (k == 1u && (mut_prev < 0 || (uint32_t)mut_prev >= b->nslices))
+                    k = 0u;
+                if (k == 0u)
+                    s = (int32_t)(((uint32_t)s + 1u + brk_rand(&rng) % (b->nslices - 1u)) % b->nslices);
+                else if (k == 1u)
+                    s = mut_prev;
+                else if (k == 2u)
+                    rev ^= 1;
+                else
+                    step_pitch += (float)MP[brk_rand(&rng) % 4u];
+            }
+            mut_prev = own;
+        }
         {                                /* (0.9.75: CHAOS: the hit swapped for one of its role, reversed, rolled;
                                           * 0.9.95: CHAOS+) */
             uint32_t ratch = p->ratchet;

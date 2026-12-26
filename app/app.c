@@ -359,6 +359,8 @@ static uint32_t bk_broll(void) { return (set.bkeys.bk[BK_BROLL] & 0xF0u) == 0xE0
 #define ARPR_TAG 0x7Du                   /* (0.9.55: the effects' new order; 0x7C the order before, read once by ovl_order_fix) */
 static uint32_t arp_route(uint32_t k)
 {
+    if (LB_NOKICK)
+        return 0u;                       /* (Jungle Breaker: no kick, BREAK and THRU were the same) */
     if (set.bkeys.bk[BK_ARPR_TAG] != ARPR_TAG)
         return ((set.ovl_pad >> 6) & 3u) % 3u;
     return (set.bkeys.bk[19u + (k & 15u) / 4u] >> (2u * (k & 3u)) & 3u) % 3u;
@@ -795,6 +797,25 @@ static uint32_t xb_amt(void) { return set2.ptest[0] == XB_TAG && set2.ptest[1] <
 static uint32_t xb_len(void) { return set2.ptest[0] == XB_TAG && set2.ptest[2] < XB_N ? set2.ptest[2] : 6u; }
 static uint32_t xb_ret(void) { return set2.ptest[0] == XB_TAG && set2.ptest[3] < XB_N ? set2.ptest[3] : 4u; }
 static uint32_t xb_on(void) { return set2.ptest[0] == XB_TAG && set2.ptest[4] < XB_ONS ? set2.ptest[4] : 0u; }
+/* Jungle Breaker: HAMMERHEAD's four knobs, 0..20 (x 5 %): CHAOS, GLITCH, MUTATE, WET, in CROSS's bytes */
+#define HH_TAG 0xB7u
+static uint32_t hh_get(uint32_t i)
+{
+    static const uint8_t DEF[4] = {10u, 6u, 4u, 0u};
+    return set2.ptest[0] == HH_TAG && set2.ptest[1u + i] <= 20u ? set2.ptest[1u + i] : DEF[i & 3u];
+}
+static void hh_put(uint32_t i, uint32_t v)
+{
+    uint8_t all[4];
+    uint32_t k;
+    for (k = 0; k < 4u; k++)
+        all[k] = (uint8_t)hh_get(k);
+    all[i & 3u] = (uint8_t)v;
+    set2.ptest[0] = HH_TAG;
+    for (k = 0; k < 4u; k++)
+        set2.ptest[1u + k] = all[k];
+}
+#include "dsp/hh.h"
 #define DS_TAG 0xD0u                     /* (5 Dec 2026, FLEXOR: "que le snare soit affecté ou non par le duck par un
                                           * paramètre ... par une sélection plutôt que d'office"): MIX › DYNAMICS K4 D SPARE,
                                           * what the DUCK leaves out of the break: set2.ptest[5] DS_TAG | it; untagged OFF */
@@ -5018,6 +5039,7 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
         }
         brk_duck_part(set.duck && set.duck_what != 2u ? duck_pt : 0, dspare());   /* (5 Dec 2026: what the DUCK
                                           * spares, D SPARE) */
+        brk_mutate(hh_get(3u) ? (float)hh_get(2u) * 0.05f : 0.0f);
         brk_render(mono, m);
         brk_fx_drums_dj(mono, 0, m, (float)set.kick_dj * 0.01f);   /* Jungle Breaker: HOME's BRK HP FLT */
 #if LB_NOBRK                             /* (LOAF KICKER: the break's engine kept as the clock, never heard) */
@@ -5729,6 +5751,13 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
 #if LB_BIG
             brk_fx_tap(0);
 #endif
+        }
+        {                                /* Jungle Breaker: HAMMERHEAD on the mix, the ARP's effects after it */
+            static uint32_t last_step;
+            int ns = st.playing && st.steps != last_step;
+            last_step = st.steps;
+            hh_process(l, r, m, ns, (int32_t)((uint32_t)BRK_SR * 150u / (set.tempo_x10 ? set.tempo_x10 : 1700u)),
+                       (float)hh_get(0u) * 0.05f, (float)hh_get(1u) * 0.05f, (float)hh_get(3u) * 0.05f);
         }
         {                                /* the overlays (ARP's white keys), on the whole mix: on the engine's beat while
                                           * playing, a clock of their own stopped */

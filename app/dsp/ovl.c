@@ -24,6 +24,8 @@ static svf_t sv[3][2];                   /* DIVE, RISE, RADIO; left, right */
 static float boom_lp[2], hold_v[2], chop_g = 1.0f, gate_g = 1.0f;
 static svf_t kv[2][2][2];                /* Jungle Breaker: K&S's low-pass, TSSS's high-pass (two in series, a side) */
 static uint32_t hold_n;
+static float cr_v[2];                    /* CRUSH's held sample */
+static uint32_t cr_n;
 static float ring_ph, jet_ph;
 static uint32_t sounding;
 
@@ -238,12 +240,14 @@ void ovl_process(float *l, float *r, uint32_t n, float beat, float spb, uint32_t
                         xs[0] = l[i];
                         xs[1] = r[i];
                         switch (k) {
-                        case OV_CRUSH: {         /* 16 bits down to 3 */
-                            float q = brk_exp2f(-(15.0f - 12.0f * a));
-                            for (c = 0; c < 2u; c++) {
-                                float y = (float)(int32_t)(xs[c] / q + (xs[c] < 0.0f ? -0.5f : 0.5f)) * q;
-                                xs[c] += (y - xs[c]) * e;
-                            }
+                        case OV_CRUSH: {         /* Jungle Breaker: 11 bits down to 3, the rate down to 4 kHz */
+                            float q = brk_exp2f(-(10.0f - 7.5f * a));
+                            if (cr_n == 0u)
+                                for (c = 0; c < 2u; c++)
+                                    cr_v[c] = (float)(int32_t)(xs[c] / q + (xs[c] < 0.0f ? -0.5f : 0.5f)) * q;
+                            cr_n = (cr_n + 1u) % (1u + (uint32_t)(10.0f * a));
+                            for (c = 0; c < 2u; c++)
+                                xs[c] += (cr_v[c] - xs[c]) * e;
                             break;
                         }
                         case OV_LOFI:            /* each sample held 2 .. 24 times */

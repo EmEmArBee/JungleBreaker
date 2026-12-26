@@ -677,7 +677,7 @@ static void pad_knob_value(int pad, int k, char *t)
         uint32_t e = arpk_fx(arpk_focus());
         int tk = ovl_time_kind(e);
         if (ui.pad_more) {
-            if (k == 0) text_cat(t, ARP_THRU[arp_route(e)]);
+            if (k == 0) text_cat(t, LB_NOKICK ? "" : ARP_THRU[arp_route(e)]);
             else if (k == 1) text_cat(t, set.ovl_pad & 32u ? "OFF" : "ON");
             else if (k == 2) text_cat(t, OVL_RATE_NAME[set.ovl_rate & 3u]);
             else text_cat(t, OVL_SWEEP_NAME[set.ovl_sweep & 3u]);
@@ -848,7 +848,7 @@ static void pad_knob_turn(int pad, int k, int32_t d)
             uint32_t e = arpk_fx(arpk_focus());  /* (0.9.45: the ARP key held last's own) */
             int tk = ovl_time_kind(e), dir = d > 0 ? 1 : -1;
             if (ui.pad_more) {    /* MORE: THRU, ON / OFF, RATE, SWEEP */
-                if (k == 0)              /* (THRU: this effect's, app.c's render) */
+                if (k == 0 && !LB_NOKICK) /* (THRU: this effect's, app.c's render) */
                     arp_thru_turn(e, d);
                 else if (k == 1)         /* (ON: the key sounds its effect; OFF: K1 browses them silent) */
                     set.ovl_pad = (uint8_t)(d > 0 ? set.ovl_pad & ~32u : set.ovl_pad | 32u);
