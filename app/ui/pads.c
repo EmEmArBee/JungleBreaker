@@ -253,11 +253,12 @@ static const char *const PK_NAME[PK_N] = {0, "RATE", "START", "DRUM FLT", "DECAY
                                           "D+ TYPE", "D+ TAIL", "TYPE", "DEPTH", "LEVEL", "KICK", "SNARE", "HAT",
                                           "ACTIVE", "NOTE"};
 static const uint8_t PAD_KNOB[BKF_N][4] = {   /* (LOAF BREAKER: by function, app.c BKF_*) */
-    {PK_RATE, PK_START, PK_DRUM_FLT, PK_DECAY}, {PK_RATE, PK_START, PK_DRUM_FLT, PK_DECAY},
-    {PK_RATE, PK_START, PK_DRUM_FLT, PK_DECAY},
-    {PK_SPEED, PK__, PK__, PK_LATCH}, {PK_LENGTH, PK_PITCH, PK__, PK_LATCH}, {PK_SPEED, PK_M_TEMPO, PK__, PK_LATCH},
+    {PK_RATE, PK_DECAY, PK_PITCH, PK_LEVEL}, {PK_RATE, PK_DECAY, PK_PITCH, PK_LEVEL},   /* (Jungle Breaker: CHOPPAH's beat
+                                          * repeat: RATE, DECAY, PITCH a repeat, LEVEL) */
+    {PK_RATE, PK_DECAY, PK_PITCH, PK_LEVEL},
+    {PK_SPEED, PK__, PK__, PK_LATCH}, {PK_MODE, PK_TIME, PK_AMOUNT, PK_PATTERN}, {PK_SPEED, PK_M_TEMPO, PK__, PK_LATCH},
     {PK_THRU, PK_LATCH, PK_STOP, PK_SPIN_UP}, {PK_RATE, PK_LENGTH, PK__, PK_LATCH},
-    {PK_AMOUNT, PK_PITCH, PK__, PK_LATCH},
+    {PK_MODE, PK_AMOUNT, PK_PITCH, PK_LATCH},
     {PK_TARGET, PK_RESO, PK_SPEED, PK_THRU},   /* (0.9.26, FLEXOR: K4 LATCH on the keys with a knob free; FILTER's K4
                                               * THRU: BREAK, DRUMS, BOTH) */
     {PK_TIME, PK_FEEDBACK, PK_TONE, PK_MIX},   /* (DUB: CHOPPAH's; a DELAY in the chain: its own, fx_param_name) */
@@ -302,7 +303,7 @@ static const uint8_t PAD_KNOB[BKF_N][4] = {   /* (LOAF BREAKER: by function, app
 /* (5 Dec 2026, FLEXOR: BMX held, MIX › BRK MIX's four) (4 Dec 2026: BTM held, K1 NORMAL / HALF / HALF FAST) (SCH, BSQ
  * held: BRK SEQ's pattern (BP1-BP16, its presets, round) and its MIX) (0.9.96: KDR KSN KHH KCP, a press each; 1 Dec
  * 2026, FLEXOR: K1 LATCH, OFF: off while held) (KIL, X2: their LATCH, main.c; DST, SUB, DRV: a press each) */
-static const char *const PAD_TITLE[BKF_N] = {"ROLL", "ROLL", "ROLL", "REVERSE", "FREEZE", "HALF SPEED",
+static const char *const PAD_TITLE[BKF_N] = {"ROLL", "ROLL", "ROLL", "REVERSE", "GLITCH", "HALF SPEED",
                                               "VINYL BREAK", "GATE", "RANDOM", "FILTER", "DUB", "OVERLAY", "KICKS OFF",
                                               "DISTO", "SUB FX", "DRIVE", "KICKS X2", "KICKS X4", "KICK TRIPLETS",
                                               "SUB DRIVE", "KILL BREAK", "CHAOS", "SPLIT", "KICK", "SNARE", "HAT",
@@ -311,7 +312,59 @@ static const char *const PAD_TITLE[BKF_N] = {"ROLL", "ROLL", "ROLL", "REVERSE", 
                                               "SHRED SCHEME", "BRK SEQ", "BREAK TIME", "HARMONICS", "SCREAM",
                                               "SCREECH", "DISTO +", "WRECK", "MB DRIVE", "DRIVE ENV", "PUNCH",
                                               "GRIT", "CLICK", "BREAK MIX", "NOTE"};
-static const char *const FRZ_LEN_NAME[4] = {"SLICE", "1/2", "1/4", "1/8"};
+static const char *const RND_MODE_NAME[BRK_RND_MODES] = {"SHUFFLE", "DRIFT", "TWIST"};
+/* Jungle Breaker: GLITCH's knobs (its word: brk.h BRK_GLTW_*), CHROMATIC's scale and octave */
+enum { SC_CHROMATIC, SC_MAJOR, SC_MINOR, SC_MAJ_PENTA, SC_MIN_PENTA, SC_BLUES, SC_DORIAN, SC_N };
+static const char *const SC_NAME[SC_N] = {"CHROMATIC", "MAJOR", "MINOR", "MAJ PENTA", "MIN PENTA", "BLUES", "DORIAN"};
+static const uint16_t SC_MASK[SC_N] = {0xFFFu, 0xAB5u, 0x5ADu, 0x295u, 0x4A9u, 0x4E9u, 0x6ADu};
+static int32_t chroma_octave(void) { uint32_t o = set.pads.frz_len >> 6; return o == 1u ? 1 : o == 2u ? -1 : 0; }
+static int chroma_pitch(int32_t deg)    /* deg: scale steps from the slice's own pitch; semitones, plus the octave */
+{
+    uint32_t mask = SC_MASK[BRK_GLTW_SCALE(brk_glt_word(set.pads.frz_pitch)) % SC_N];
+    int32_t st = 0, step = deg > 0 ? 1 : -1;
+    while (deg) {
+        st += step;
+        if (mask >> (uint32_t)((st + 48) % 12) & 1u)
+            deg -= step;
+    }
+    return (int)(st + 12 * chroma_octave());
+}
+static void glt_value(int k, char *t)
+{
+    uint32_t w = brk_glt_word(set.pads.frz_pitch);
+    static const char *const GRID[3] = {"1/16", "1/8", "1/4"};
+    if (k == 0)
+        text_cat(t, w & BRK_GLTW_CHROMA ? "CHROMA" : "GLITCH");
+    else if (w & BRK_GLTW_CHROMA) {
+        if (k == 1) text_cat(t, SC_NAME[BRK_GLTW_SCALE(w) % SC_N]);
+        else text_cat(t, chroma_octave() > 0 ? "+1" : chroma_octave() < 0 ? "-1" : "0");
+    } else if (k == 1)
+        text_cat(t, GRID[BRK_GLTW_GRID(w)]);
+    else if (k == 2)
+        pct_text((float)BRK_GLTW_AMOUNT(w) * 0.01f, t);
+    else
+        int_text((int32_t)BRK_GLTW_VAR(w) + 1, t);
+}
+static void glt_turn(int k, int32_t d)
+{
+    uint32_t w = brk_glt_word(set.pads.frz_pitch), s = d > 0 ? 1u : 0u;
+    if (k == 0)
+        w = s ? w | BRK_GLTW_CHROMA : w & ~BRK_GLTW_CHROMA;
+    else if (w & BRK_GLTW_CHROMA) {
+        if (k == 1)
+            w = (w & ~(7u << 13)) | (uint32_t)clamp((int32_t)BRK_GLTW_SCALE(w) + (d > 0 ? 1 : -1), 0, SC_N - 1) << 13;
+        else {
+            int32_t o = clamp(chroma_octave() + (d > 0 ? 1 : -1), -1, 1);
+            set.pads.frz_len = (uint8_t)((set.pads.frz_len & 63u) | (o > 0 ? 1u : o < 0 ? 2u : 0u) << 6);
+        }
+    } else if (k == 1)
+        w = (w & ~3u) | (uint32_t)clamp((int32_t)BRK_GLTW_GRID(w) + (d > 0 ? 1 : -1), 0, 2);
+    else if (k == 2)
+        w = (w & ~(127u << 3)) | (uint32_t)clamp((int32_t)BRK_GLTW_AMOUNT(w) + d * 5, 0, 100) << 3;
+    else
+        w = (w & ~(7u << 10)) | (uint32_t)clamp((int32_t)BRK_GLTW_VAR(w) + d, 0, 7) << 10;
+    set.pads.frz_pitch = (float)w;
+}
 
 /* LOAF BREAKER: the ARP key's knobs (the OVERLAY page gone, its settings here). MAIN: K1 EFFECT, K2 its AMOUNT, K3
  * its TIME (RATE for CHOP, GATE, WAH, PAN; SWEEP for DIVE and RISE; none for the rest), K4 LATCH. MORE (FX pressed while
@@ -364,6 +417,14 @@ static const char *pad_knob_name(int pad, int k)
         }
         if (k == 3 && arpk_fx(arpk_focus()) == OV_RISE)
             return "RETURN";             /* (0.9.95: RISE's sweep back, no LATCH) */
+    }
+    if (pad == PAD_FREEZE) {             /* (Jungle Breaker: GLITCH, or CHROMATIC) */
+        static const char *const GN[2][4] = {{"MODE", "GRID", "AMOUNT", "PATTERN"}, {"MODE", "SCALE", "OCTAVE", 0}};
+        return GN[(brk_glt_word(set.pads.frz_pitch) & BRK_GLTW_CHROMA) != 0u][k & 3];
+    }
+    if (pad == PAD_RANDOM && k == 1) {
+        uint32_t m = BRK_RND_MODE(set.pads.frz_len);
+        return m == BRK_RND_DRIFT ? "RANGE" : m == BRK_RND_TWIST ? "TWIST" : "AMOUNT";
     }
     if (pad == BKF_KBR && k == 1 && kb_mode() == KB_BAR)
         return "ECHO";                   /* (0.9.60: BAR END's K2, its echo) */
@@ -545,10 +606,11 @@ static void pad_knob_value(int pad, int k, char *t)
     switch (pad <= PAD_ROLL32 ? 0 : pad) {
     case 0:
         if (k == 0) text_cat(t, BRK_ROLL_DIV_NAME[p->roll_div[pad] % BRK_ROLL_DIVS]);
-        else if (k == 1) text_cat(t, RS_NAME[roll_start_of((uint32_t)pad)]);   /* (6 Dec 2026: K2 START; HOME's break
-                                          * filter 0.9.40-0.9.126), K3 HOME's drums' filter, DECAY on K4 */
-        else if (k == 2) kick_flt_text(t);
-        else roll_decay_text(p->roll_decay, t);
+        else if (k == 1) roll_decay_text(p->roll_decay, t);
+        else if (k == 2) {
+            signed_tenths(p->roll_pitch, "ST", t);
+        } else
+            pct_text((float)(p->roll_level ? p->roll_level : 100u) * 0.01f, t);
         break;
     case BKF_KBR: {                      /* (0.9.58: KILL BREAK: MODE, its fade's TIME, BAR END's REVERB, LATCH) */
         static const char *const KM[KB_N] = {"FADE", "CUT", "BAR END", "END FADE"}, *const KT[KB_TIMES] = {"1/16", "1/8", "1/4",
@@ -591,8 +653,11 @@ static void pad_knob_value(int pad, int k, char *t)
         break;
     case PAD_RANDOM:
         if (k == 3) goto lat;
-        if (k == 0) pct_text(p->rnd_amount, t);
-        else { int_text((int32_t)p->rnd_pitch, t); text_cat(t, "ST"); }
+        if (k == 0) text_cat(t, RND_MODE_NAME[BRK_RND_MODE(p->frz_len)]);
+        else if (k == 2) { int_text((int32_t)p->rnd_pitch, t); text_cat(t, "ST"); }
+        else if (BRK_RND_MODE(p->frz_len) == BRK_RND_DRIFT) int_text((int32_t)BRK_RND_REACH(p->frz_len), t);
+        else if (BRK_RND_MODE(p->frz_len) == BRK_RND_TWIST) pct_text((float)BRK_GLTW_TWIST(brk_glt_word(p->frz_pitch)) * 0.01f, t);
+        else pct_text(p->rnd_amount, t);
         break;
     case PAD_FILTER:
         if (k == 0) dj_text_k(f->flt_target, t, BRK_DFT_CLASSIC);   /* (the FILTER pad's throw: CLASSIC as ever) */
@@ -601,9 +666,7 @@ static void pad_knob_value(int pad, int k, char *t)
         else text_cat(t, FTHRU_NAME[bk_fthru()]);
         break;
     case PAD_FREEZE:                     /* (LOAF BREAKER, 11 Nov 2026: CHOPPAH's, back) */
-        if (k == 3) goto lat;
-        if (k == 0) text_cat(t, FRZ_LEN_NAME[p->frz_len & 3u]);
-        else signed_tenths(p->frz_pitch, "ST", t);
+        glt_value(k, t);
         break;
     case PAD_DUB:                        /* with a DELAY in the chain, the pad throws into it: its settings */
         if (delay_slot() >= 0) fx_value((uint32_t)delay_slot(), k, t);
@@ -698,13 +761,9 @@ static void pad_knob_turn(int pad, int k, int32_t d)
                 o++;
             p->roll_div[pad] = BRK_ROLL_ORDER[clamp(o + d, 0, BRK_ROLL_DIVS - 1)];
         }
-        else if (k == 1) {               /* (6 Dec 2026, FLEXOR: K2 START, when the roll begins) */
-            roll_start_turn((uint32_t)pad, d);
-        } else if (k == 2) {             /* K3 the drums' filter: HOME's (and SEQ's) */
-            kick_flt_turn(d);
-            return;
-        }
-        else p->roll_decay = knob_f(p->roll_decay, d, 0.02f, -0.9f, 0.9f);
+        else if (k == 1) p->roll_decay = knob_f(p->roll_decay, d, 0.02f, -0.9f, 0.9f);
+        else if (k == 2) p->roll_pitch = knob_f(p->roll_pitch, d, 0.1f, -12.0f, 12.0f);
+        else p->roll_level = (uint8_t)clamp((int32_t)(p->roll_level ? p->roll_level : 100u) + d * 5, 5, 100);
         break;
     case BKF_KBR:                        /* (0.9.58: KILL BREAK) */
         if (k == 0)
@@ -752,8 +811,16 @@ static void pad_knob_turn(int pad, int k, int32_t d)
         break;
     case PAD_RANDOM:
         if (k == 3) goto lat;
-        if (k == 0) p->rnd_amount = knob_f(p->rnd_amount, d, 0.05f, 0.0f, 1.0f);
-        else p->rnd_pitch = knob_f(p->rnd_pitch, d, 1.0f, 0.0f, 12.0f);
+        if (k == 0) p->frz_len = (uint8_t)((p->frz_len & ~3u) | (uint32_t)clamp((int32_t)BRK_RND_MODE(p->frz_len) + (d > 0 ? 1 : -1), 0, BRK_RND_MODES - 1));
+        else if (k == 2) p->rnd_pitch = knob_f(p->rnd_pitch, d, 1.0f, 0.0f, 12.0f);
+        else if (BRK_RND_MODE(p->frz_len) == BRK_RND_DRIFT)
+            p->frz_len = (uint8_t)((p->frz_len & ~(15u << 2)) | (uint32_t)clamp((int32_t)BRK_RND_REACH(p->frz_len) + d, 1, BRK_RND_RANGE) << 2);
+        else if (BRK_RND_MODE(p->frz_len) == BRK_RND_TWIST) {
+            uint32_t w = brk_glt_word(p->frz_pitch);
+            w = (w & ~(127u << 16)) | (uint32_t)clamp((int32_t)BRK_GLTW_TWIST(w) + d * 5, 0, 100) << 16;
+            p->frz_pitch = (float)w;
+        } else
+            p->rnd_amount = knob_f(p->rnd_amount, d, 0.05f, 0.0f, 1.0f);
         break;
     case PAD_FILTER:
         if (k == 0) f->flt_target = knob_f(f->flt_target, d, 0.04f, -1.0f, 1.0f);
@@ -763,9 +830,7 @@ static void pad_knob_turn(int pad, int k, int32_t d)
             set.bkeys.bk[BK_FTHRU] = (uint8_t)(0xC0u | (uint32_t)clamp((int32_t)bk_fthru() + (d > 0 ? 1 : -1), 0, 2));
         break;
     case PAD_FREEZE:
-        if (k == 3) goto lat;
-        if (k == 0) p->frz_len = (uint8_t)clamp((int32_t)p->frz_len + d, 0, 3);
-        else p->frz_pitch = knob_f(p->frz_pitch, d, 1.0f, -12.0f, 12.0f);
+        glt_turn(k, d);
         break;
     case PAD_DUB:
         if (delay_slot() >= 0) {         /* the DELAY slot's own settings */
@@ -1091,18 +1156,21 @@ static void draw_fx_band(int pad, const brk_status_t *st, uint32_t now, int32_t 
         cv_text(234 - text_w(&FONT_XS, t), 2, &FONT_XS, t, C_WHITE);
         break;
     }
-    case PAD_FREEZE: {                   /* FREEZE: the slice iced over, its loop bracketed, a cursor going round */
-        int32_t loop = 240 >> (p->frz_len & 3u), cx;
-        fx_slice(s, 0, 240, 1.0f, C_LINE);
-        fx_slice(s, 0, 240, 1.0f, C_ICE);
-        cv_rect(0, 22, loop, 2, C_WHITE);
-        cv_rect(0, 92, loop, 2, C_WHITE);
-        cv_rect(loop - 2, 22, 2, 72, C_WHITE);
-        cx = (int32_t)(held % 700u) * loop / 700;
-        cv_rect(cx, 22, 2, 72, C_HI);
-        for (i = 0; i < 24; i++) {       /* frost: dots that twinkle */
-            uint32_t r = fx_hash((uint32_t)i * 977u + held / 180u);
-            cv_rect((int32_t)(r % 236u), 24 + (int32_t)((r >> 8) % 66u), 2, 2, (r >> 20) & 1u ? C_WHITE : C_ICE);
+    case PAD_FREEZE: {                   /* GLITCH: the bar's parts, each with its treatment; CHROMATIC: the slice */
+        uint32_t w = brk_glt_word(p->frz_pitch), parts = 16u >> BRK_GLTW_GRID(w), now_p, q;
+        static const char *const GK[BRK_GK] = {"", "ST", "ST2", "CR", "DN", "UP", "REV"};
+        if (w & BRK_GLTW_CHROMA) {
+            fx_slice(s, 0, 240, 1.0f, C_HI);
+            cv_text(6, 100, &FONT_XS, "WHITE KEYS: THE SLICE IN NOTES", C_DIM);
+            break;
+        }
+        now_p = st->step >= 0 ? ((uint32_t)st->step % 16u) >> BRK_GLTW_GRID(w) : 99u;
+        for (q = 0; q < parts; q++) {
+            uint32_t kind = brk_glitch_kind(w, q);
+            int32_t x = 4 + (int32_t)(q * 232u / parts), wd = (int32_t)(232u / parts) - 2;
+            cv_rect(x, 34, wd, 48, q == now_p ? C_HI : kind ? C_GRAY : C_BLOCK);
+            if (kind && wd >= 24)
+                cv_text(x + 3, 50, &FONT_XS, GK[kind], C_BLACK);
         }
         break;
     }

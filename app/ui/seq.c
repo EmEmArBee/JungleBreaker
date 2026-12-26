@@ -1170,6 +1170,7 @@ static void pattern_pick(int32_t d)      /* PRESETS: the next or previous patter
 }
 static int8_t lit_head = -1;             /* (0.9.57: the step playing on a lane's page, 0..15, -1 none: leds() shows it
                                           * at the middle level; it was the step's light turned over) */
+static uint32_t js_lit(void);
 static uint32_t keys_lit(const brk_status_t *st)   /* the white keys' lights on a lane's page (ENV: its own) */
 {
     lit_head = -1;
@@ -1180,6 +1181,8 @@ static uint32_t keys_lit(const brk_status_t *st)   /* the white keys' lights on 
         return ui.gpage == 3u ? (LB_CUT_SFX ? 0u : set.sfx_on) : !ui.gpage && !LB_CUT_METRO && ((tap_last && plat_ms() - tap_last < 90u) ||
                (st->playing && st->step >= 0 && !(st->step & 3))) ? 0xFFFFu : 0u;   /* (0.9.81: MIDI, the beat) */
     uint32_t m = 0u, i;
+    if (ui.page == PG_SEQ)               /* (Jungle Breaker: jseq.c) */
+        return js_lit();
     if (ui.page == PG_SPLIT)             /* (8 Dec 2026: the split's GRID, its B 16ths) */
         return split_keys_lit(st, &lit_head);
     if (ui.page == PG_CHAOS)             /* (1 Dec 2026: HOME › POLY, the row's steps) */

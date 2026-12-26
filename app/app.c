@@ -303,8 +303,9 @@ static const uint8_t BK_LAY[2][11] = {{BKF_KIL, BKF_X2, BKF_X4, BKF_TRI, BKF_DRV
                                        BKF_NTE, BKF_ARP}};
 #elif LB_NOKICK                          /* (LOAF BREAKER BREAK: the break's alone; SEL its pages' switches, REC the
                                           * drums: v2, 19 Dec 2026) */
-static const uint8_t BK_LAY[2][11] = {{PAD_ROLL8, PAD_ROLL16, PAD_ROLL32, PAD_DUB, BKF_ARP, PAD_REVERSE, PAD_FREEZE,
-                                       PAD_HALF, BKF_ARP, BKF_CHS, BKF_KBR},
+static const uint8_t BK_LAY[2][11] = {{PAD_ROLL8, PAD_ROLL16, PAD_ROLL32, PAD_REVERSE, PAD_FREEZE, PAD_HALF,   /* (Jungle
+                                       Breaker: CHOPPAH's, GLITCH on FREEZE's key) */
+                                       PAD_TAPESTOP, PAD_GATE, PAD_RANDOM, PAD_FILTER, PAD_DUB},
                                       {PAD_ROLL8, PAD_ROLL16, PAD_ROLL32, PAD_DUB, BKF_ARP, PAD_REVERSE, PAD_FREEZE,
                                        PAD_HALF, BKF_ARP, BKF_CHS, BKF_KBR}};
 #else
@@ -332,8 +333,7 @@ static const uint8_t FLX_RL[11] = {1u + BKF_KCK, 1u + BKF_SNR, 1u + BKF_HAT, 1u 
 #elif LB_NOKICK                          /* (LOAF BREAKER BREAK v2, 19 Dec 2026: REC the drums, played and switched) */
 static const uint8_t FLX_SEL[11] = {1u + PAD_GATE, 1u + PAD_FILTER, 1u + PAD_RANDOM, 1u + PAD_TAPESTOP, 1u + BKF_SPL,
                                     1u + BKF_BRC, 1u + BKF_PLY, 1u + BKF_BTM, 1u + BKF_BMX, 0u, 0u};
-static const uint8_t FLX_RL[11] = {1u + BKF_SNR, 1u + BKF_HAT, 1u + BKF_CLP, 1u + BKF_KDR, 1u + BKF_KSN, 1u + BKF_KHH,
-                                   1u + BKF_KCP, 0u, 0u, 0u, 0u};
+static const uint8_t FLX_RL[11] = {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u};   /* (Jungle Breaker: no drums) */
 #else
 static const uint8_t FLX_SEL[11] = {0u, 0u, 0u, 1u + BKF_ARP, 1u + PAD_REVERSE, 1u + PAD_FILTER, 1u + PAD_FILTER,
                                     1u + PAD_RANDOM, 1u + PAD_GATE, 1u + PAD_TAPESTOP, 0u};   /* (0.9.93, FLEXOR, on
@@ -402,7 +402,7 @@ static uint32_t bk_fthru(void)
 }
 static int lat_bit(uint32_t pad)         /* (a pad's place in bk_lat, -1: none) */
 {
-    return pad == PAD_REVERSE ? 0 : pad == PAD_FREEZE ? 1 : pad == PAD_GATE ? 2 : pad == PAD_RANDOM ? 3
+    return pad == PAD_REVERSE ? 0 : pad == PAD_GATE ? 2 : pad == PAD_RANDOM ? 3
            : pad == PAD_TAPESTOP ? 4 : -1;
 }
 static uint32_t bk_preset(void)          /* the preset in use (0.9.23, FLEXOR: BEGINNER keeps the one EXPERT left; a new
@@ -2148,7 +2148,7 @@ static void settings_apply(void)
     brk_swing((float)set.swing * 0.01f);
     brk_gen(&set.gen);
     fx_apply();
-    set.pads.roll_pitch = 0.0f;          /* LOAF BREAKER: the rolls' pitch gone (an older save's: off) */
+    set.pads.rsv[1] = 0u;                /* (Jungle Breaker: the rolls' START knob gone: on the grid) */
     brk_padset(&set.pads);
     brk_pitch_mode(bend_st != 0.0f ? !bend_vinyl() : pitch_keeps(), (float)(set.grain_ms ? set.grain_ms : 30u));
     brk_half_master(!(set.half_mt_off & 1u));
@@ -3399,10 +3399,11 @@ static void pat_step_of(uint32_t pi, uint32_t k)   /* step k of pattern pi, to t
 {
     const uint8_t *b = pats.p[pi % NPAT].st[k];
     brk_step_t s;
-    s.slice = (int8_t)(b[0] >= 2u ? (int32_t)b[0] - 2 : BRK_NO_SLICE);
+    s.slice = (int8_t)(b[0] >= 2u && b[0] != 255u ? (int32_t)b[0] - 2 : BRK_NO_SLICE);
     s.on = (uint8_t)(b[0] != 0u);
     s.pitch = (int8_t)b[1];
-    s.flags = (uint8_t)((b[2] & 1u ? STEP_REVERSE : 0u) | (sf_flam(pi, k) ? STEP_FLAM : 0u));
+    s.flags = (uint8_t)((b[2] & 1u ? STEP_REVERSE : 0u) | (sf_flam(pi, k) ? STEP_FLAM : 0u) |
+                        (b[0] == 255u ? STEP_STOP : 0u));   /* (Jungle Breaker: 255, a STOP step) */
     s.vel = (uint8_t)sf_vel(pi, k);
     s.filt = (int8_t)sf_filt(pi, k);
     s.ratchet = (uint8_t)(((b[2] >> 1) & 3u) + 1u);
@@ -5967,6 +5968,7 @@ void app_panic(void)
 #include "ui/global.c"
 #include "ui/ovl.c"
 #include "ui/seq.c"
+#include "ui/jseq.c"                  /* (Jungle Breaker: SEQ and the randomizer) */
 #include "ui/kick.c"
 #include "ui/perc.c"
 #include "ui/mixer.c"

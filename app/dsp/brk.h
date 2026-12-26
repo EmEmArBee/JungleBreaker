@@ -61,7 +61,32 @@ enum { BRK_SROLL_OFF, BRK_SROLL_4, BRK_SROLL_3_16, BRK_SROLL_8, BRK_SROLL_3_32, 
        BRK_SROLL_16T, BRK_SROLL_32, BRK_SROLL_64, BRK_SROLL_N };
 #define STEP_REVERSE 1u
 #define STEP_FLAM 4u                     /* (Jungle Breaker) the slice twice: a soft hit, then the hit */
+#define STEP_STOP 8u                     /* (Jungle Breaker) the step is silence: what plays is cut */
 #define STEP_CUT 2u                      /* (LOAF BREAKER 0.9.95: the slice cut short, a stab: brk_chaos_peek says it; the app's patterns don't keep it) */
+
+/* Jungle Breaker: RANDOM's modes and GLITCH (from CHOPPAH). frz_len: RANDOM's mode (bits 0-1) and DRIFT's range
+ * (bits 2-5, 0: 2). frz_pitch: GLITCH's word, a whole number below 2^24 (exact in a float), bit 23 set; else (an older
+ * save's) the defaults */
+enum { BRK_RND_SHUFFLE, BRK_RND_DRIFT, BRK_RND_TWIST, BRK_RND_MODES };
+#define BRK_RND_RANGE 8u
+#define BRK_RND_MODE(b) (((b) & 3u) % BRK_RND_MODES)
+#define BRK_RND_REACH(b) ((((b) >> 2) & 15u) ? (((b) >> 2) & 15u) > BRK_RND_RANGE ? BRK_RND_RANGE : (((b) >> 2) & 15u) : 2u)
+#define BRK_GLTW_GRID(w) (((w) & 3u) % 3u)              /* 1/16 1/8 1/4 */
+#define BRK_GLTW_CHROMA 4u                              /* CHROMATIC in GLITCH's place */
+#define BRK_GLTW_AMOUNT(w) (((w) >> 3) & 127u)          /* % */
+#define BRK_GLTW_VAR(w) (((w) >> 10) & 7u)              /* PATTERN 1..8, stored 0..7 */
+#define BRK_GLTW_SCALE(w) (((w) >> 13) & 7u)
+#define BRK_GLTW_TWIST(w) (((w) >> 16) & 127u)          /* TWIST's chance, % */
+#define BRK_GLTW_VALID 0x800000u
+#define BRK_GLTW_DEFAULT (BRK_GLTW_VALID | 1u | 60u << 3 | 50u << 16)
+static inline uint32_t brk_glt_word(float f)
+{
+    return f >= (float)BRK_GLTW_VALID && f < 16777216.0f ? (uint32_t)f : BRK_GLTW_DEFAULT;
+}
+enum { BRK_GK_CLEAN, BRK_GK_STUTTER, BRK_GK_STUTTER2, BRK_GK_CRUSH, BRK_GK_BEND_DOWN, BRK_GK_BEND_UP,
+       BRK_GK_REVERSE, BRK_GK };
+uint32_t brk_glitch_kind(uint32_t word, uint32_t part);
+void brk_chroma(int32_t slice, int semis);              /* CHROMATIC: the slice looped at semis; slice -1 let go */
 
 typedef struct {
     float complexity, anchor, roll, fill;    /* 0..1 (PRD A-10) */

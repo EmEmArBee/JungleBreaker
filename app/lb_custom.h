@@ -32,12 +32,11 @@
                                           * kick out, its lane kept silent; perso/break) */
 #define LB_BREAK 0
 #endif
-#define LB_CUT_DRUMS (LB_CUSTOM && !LB_KICKER && !LB_BREAK)   /* (the snare, hat, clap: the CUSTOM's out, KICKER's and
-                                          * BREAK's kept: BREAK v2, 19 Dec 2026, FLEXOR: "remettre les drums") */
+#define LB_CUT_DRUMS 1                    /* (Jungle Breaker: no drums at all) */
 #define LB_CUT_WT (LB_CUSTOM && !LB_KICKER)      /* (DISTO's FAT FOLD DIGITAL tables) */
 #define LB_CUT_MOTION (LB_CUSTOM && !LB_KICKER)  /* (MOTION, M SET, the MOT key) */
 #define LB_NOBRK (LB_CUSTOM && LB_KICKER)        /* (KICKER: no break heard, nor its pages) */
-#define LB_NOKICK (LB_CUSTOM && LB_BREAK)        /* (BREAK: no kick heard, nor its pages) */
+#define LB_NOKICK 1                              /* (Jungle Breaker: no kick heard, nor its pages) */
 #define LB_CUT_SFX (LB_CUSTOM && !LB_CUSTOM_SFX)       /* (what the CUSTOM leaves out, each switch put back on its own) */
 #define LB_CUT_VINYL (LB_CUSTOM && !LB_CUSTOM_VINYL)
 #define LB_CUT_METRO (LB_CUSTOM && !LB_CUSTOM_METRO)

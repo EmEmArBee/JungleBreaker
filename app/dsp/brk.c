@@ -518,10 +518,23 @@ static void voice_start(const brk_break_t *b, int32_t s, int rev, float at, floa
     (void)voice_start_in(v, &cur, b, s, rev, at, gain);
 }
 
-static uint8_t frz_set;                  /* (0.9.27: FREEZE holds a slice: only then does it own the voice. Pressed with no
-                                          * voice sounding (stopped, a gap), latched, it held nothing and kept the break
-                                          * quiet for good: now the next slice played is the one frozen) */
-static void freeze_voice(const brk_break_t *b, voice_t *c);
+/* Jungle Breaker: GLITCH (on the key that was FREEZE, from CHOPPAH: brk_modifier.c), CHROMATIC and RANDOM's modes.
+ * Their settings live where FREEZE's were (frz_len, frz_pitch), so the saves stay the same: brk.h BRK_GLTW_* */
+static uint8_t glt_on, glt_kind, glt_crush_n;
+static float glt_age, glt_len, glt_rep, glt_left, glt_at, glt_held;
+static int32_t glt_slice, rnd_last = -1;
+static volatile uint32_t chr_req;        /* brk_chroma's: count << 16 | (slice + 1) << 8 | semitones + 64 */
+static uint32_t chr_seen;
+static float chr_pitch;
+void brk_chroma(int32_t slice, int semis)
+{
+    uint32_t n = (chr_req >> 16) + 1u;
+    chr_req = n << 16 | (uint32_t)((slice + 1) & 255) << 8 | (uint32_t)((semis + 64) & 255);
+}
+static int chroma_held(void)
+{
+    return (pads_now >> PAD_FREEZE & 1u) && (brk_glt_word(p_ps.frz_pitch) & BRK_GLTW_CHROMA);
+}
 BRK_COLD static void trigger(const brk_break_t *b, int32_t s, int rev)
 {
     if (!b || s < 0 || (uint32_t)s >= b->nslices)
@@ -529,8 +542,6 @@ BRK_COLD static void trigger(const brk_break_t *b, int32_t s, int rev)
     voice_start(b, s, rev, -1.0f, 1.0f);
     if (p_gate < 0.999f)                 /* the gate: this much of the slice, then a short fade */
         v[cur].gate_left = p_gate * (float)(b->slice[s + 1] - b->slice[s]);
-    if ((pads_now >> PAD_FREEZE & 1u) && !frz_set)
-        freeze_voice(b, &v[cur]);        /* (FREEZE on, nothing held yet: this slice) */
 }
 
 static brk_keyset_t keyset_of(int32_t s)
@@ -757,7 +768,7 @@ static float pf_arg = 0.0f, pf_val = 1.0f;   /* (brk_render's pitch: its exponen
 static int suppressed(void)              /* pads that own the voice: the sequencer counts on but stays quiet */
 {
     uint32_t ts = p_vinyl ? 1u << PAD_TAPESTOP : 0u;   /* (the vinyl on the drums alone: the break plays on) */
-    uint32_t fz = frz_set ? 1u << PAD_FREEZE : 0u;
+    uint32_t fz = chroma_held() ? 1u << PAD_FREEZE : 0u;
     uint32_t hf = 1u << PAD_HALF;        /* (7 Dec 2026, FLEXOR: "le half speed sur la touche noire ne fonctionne pas
                                           * correctement": the steps went on starting a slice each 16th, each played
                                           * slowed for its 16th alone, the break never slower; held, the break crawls on
@@ -768,13 +779,22 @@ static int suppressed(void)              /* pads that own the voice: the sequenc
         return 1;
     return (pads_now & (1u << PAD_ROLL8 | 1u << PAD_ROLL16 | 1u << PAD_ROLL32 | fz | ts | hf)) != 0u;
 }
-static void freeze_voice(const brk_break_t *b, voice_t *c)   /* (part of) the slice c plays, looping */
+static uint32_t glt_hash(uint32_t x)
 {
-    c->lo = (float)b->slice[c->slice];
-    c->hi = c->lo + (float)((b->slice[c->slice + 1] - b->slice[c->slice]) >> (p_ps.frz_len & 3u));
-    c->loop = 1;
-    c->gate_left = -1.0f;                /* (held: no gate) */
-    frz_set = 1u;
+    x ^= x >> 16;
+    x *= 0x7FEB352Du;
+    x ^= x >> 15;
+    x *= 0x846CA68Bu;
+    return x ^ (x >> 16);
+}
+
+/* GLITCH's treatment of one part of the bar, the same each time round for a PATTERN */
+BRK_COLD uint32_t brk_glitch_kind(uint32_t word, uint32_t part)
+{
+    uint32_t h = glt_hash(BRK_GLTW_VAR(word) * 0x9E3779B1u + part * 0x85EBCA77u + 0x2545F491u);
+    if (h % 100u >= BRK_GLTW_AMOUNT(word))
+        return BRK_GK_CLEAN;
+    return 1u + (h >> 8) % (BRK_GK - 1u);
 }
 
 BRK_COLD static void roll_begin(const brk_break_t *b)   /* the roll repeats the slice sounding, from its start */
@@ -1203,6 +1223,84 @@ BRK_COLD static void step_shape(float gain)
         n->fa3 = g * n->fa2;
     }
 }
+/* RANDOM's roll (CHOPPAH's three modes): SHUFFLE any slice, DRIFT 1..RANGE slices from the loop's, TWIST any slice
+ * with, now and then, reversed, the last one again, or two hits in the step */
+BRK_COLD static int32_t rnd_roll(const brk_break_t *b, int *rev)
+{
+    uint32_t mode = BRK_RND_MODE(p_ps.frz_len), n = b->nslices, ls = loop_steps(b);
+    int32_t g = follow_slice(b, step), s;
+    if (g < 0)
+        g = (int32_t)((uint32_t)step * n / ls);
+    if (mode == BRK_RND_DRIFT && n > 1u) {
+        uint32_t o = 1u + brk_rand(&rng) % BRK_RND_REACH(p_ps.frz_len);
+        o = o < n ? o : n - 1u;
+        s = (int32_t)(((uint32_t)g + ((brk_rand(&rng) & 1u) ? o : n - o)) % n);
+    } else
+        s = (int32_t)(brk_rand(&rng) % n);
+    step_pitch = (float)(int32_t)((brk_randf(&rng) * 2.0f - 1.0f) * p_ps.rnd_pitch);
+    if (mode == BRK_RND_TWIST && brk_randf(&rng) * 100.0f < (float)BRK_GLTW_TWIST(brk_glt_word(p_ps.frz_pitch))) {
+        uint32_t k = brk_rand(&rng) % 3u;
+        if (k == 1u && (rnd_last < 0 || (uint32_t)rnd_last >= n))
+            k = 0u;
+        if (k == 0u)
+            *rev ^= 1;
+        else if (k == 1u)
+            s = rnd_last;
+        else {
+            rat_count = 1u;
+            rat_len = (float)step_in_len * 0.5f;
+            rat_left = rat_len;
+            rat_slice = s;
+            rat_rev = *rev;
+            rat_pitch = step_pitch;
+            rat_dp = 0.0f;
+        }
+    }
+    rnd_last = s;
+    return s;
+}
+static int32_t slice_at(const brk_break_t *b, float at)   /* the slice that sample is in (the slices not even) */
+{
+    int32_t s = 0;
+    while (s + 1 < (int32_t)b->nslices && (float)b->slice[s + 1] <= at)
+        s++;
+    return s;
+}
+/* GLITCH: a part begins (gs steps of the grid): its treatment, and what it does to the voice now */
+BRK_COLD static void glt_start(const brk_break_t *b, uint32_t w, uint32_t gs)
+{
+    uint32_t n = loop_steps(b), at = (uint32_t)step % n, ps = (16u >> BRK_GLTW_GRID(w)) * gs;
+    float gp = (float)b->len * (float)at / (float)n;
+    int32_t sl0 = slice_at(b, gp + 1.0f);
+    glt_on = 1u;
+    glt_kind = (uint8_t)brk_glitch_kind(w, ((steps_total - pat_org) % ps) / gs);
+    glt_age = 0.0f;
+    glt_len = (float)step_in_len * (float)gs;
+    K0->pitch = 0.0f;
+    step_pitch = 0.0f;
+    switch (glt_kind) {
+    case BRK_GK_STUTTER:                 /* the part's first 1/32 (or 1/64), again and again */
+    case BRK_GK_STUTTER2:
+        glt_rep = (float)step_in_len * (glt_kind == BRK_GK_STUTTER ? 0.5f : 0.25f);
+        glt_left = glt_rep;
+        glt_at = gp;
+        glt_slice = sl0;
+        voice_start(b, sl0, 0, gp, 1.0f);
+        break;
+    case BRK_GK_REVERSE: {               /* the part backwards, from its end to its start */
+        uint32_t e = at + gs > n ? n : at + gs;
+        float ge = (float)b->len * (float)e / (float)n - 1.0f;
+        voice_start(b, slice_at(b, ge), 1, ge, 1.0f);
+        v[cur].lo = gp;
+        break;
+    }
+    case BRK_GK_BEND_DOWN:
+    case BRK_GK_BEND_UP:
+        trigger(b, sl0, 0);
+        break;
+    default: break;                      /* CLEAN, CRUSH: the loop as it plays */
+    }
+}
 BRK_COLD static void on_step_in(const brk_break_t *b)   /* (8 Dec 2026: a step's work, once a 16th: built for size) */
 {
     uint32_t n = loop_steps(b);
@@ -1222,6 +1320,19 @@ BRK_COLD static void on_step_in(const brk_break_t *b)   /* (8 Dec 2026: a step's
         gate_pos = 0.0f;                 /* the gate starts with the step (1/8: every other step) */
     if (K1->pending != BRK_NO_SLICE && K1->pending_wait < 0.0f && steps_total >= K1->pending_at)
         key_snapped(K1, b);              /* the layer's snap point (the pads leave it alone) */
+    {
+        uint32_t w = brk_glt_word(p_ps.frz_pitch);
+        if ((pads_now >> PAD_FREEZE & 1u) && !(w & BRK_GLTW_CHROMA) &&
+            !(pads_now & (1u << PAD_ROLL8 | 1u << PAD_ROLL16 | 1u << PAD_ROLL32 | 1u << PAD_TAPESTOP | 1u << PAD_HALF)) &&
+            K0->slice < 0 && K0->pending == BRK_NO_SLICE) {
+            uint32_t gs = 1u << BRK_GLTW_GRID(w);
+            if (!((steps_total - pat_org) % gs))
+                glt_start(b, w, gs);
+            if (glt_on && glt_kind != BRK_GK_CLEAN && glt_kind != BRK_GK_CRUSH)
+                return;                  /* the part owns the voice */
+        } else
+            glt_on = 0u;
+    }
     if (suppressed())
         return;
     p = &pat[step];
@@ -1298,10 +1409,14 @@ BRK_COLD static void on_step_in(const brk_break_t *b)   /* (8 Dec 2026: a step's
         return;
     }
     if (((pads_now >> PAD_RANDOM) & 1u) && brk_randf(&rng) < p_ps.rnd_amount) {
-        s = (int32_t)(brk_rand(&rng) % b->nslices);   /* a random slice, and a random pitch for it */
-        step_pitch = (float)(int32_t)((brk_randf(&rng) * 2.0f - 1.0f) * p_ps.rnd_pitch);
+        s = rnd_roll(b, &rev);
     } else {
         int32_t f;
+        if (p->on && (p->flags & STEP_STOP)) {   /* (Jungle Breaker: a STOP step: the voice out, silence) */
+            v[cur].gate_left = 0.0f;
+            rat_count = 0u;
+            return;
+        }
         if (!p->on) {                    /* (a REST: the slice before, and its ROLL, ring on) */
             sr_slice = sr_keep;
             return;
@@ -1438,13 +1553,13 @@ static void pads_changed(const brk_break_t *b, uint32_t now, float sl)
         c->dir = 1.0f;
         c->hi = (float)b->len;
     }
-    if (on & 1u << PAD_FREEZE && c->active && c->slice >= 0)   /* freeze: (part of) the slice playing loops until let go
-                                          * (LOAF BREAKER, 11 Nov 2026: back, CHOPPAH's, on the black keys' layouts) */
-        freeze_voice(b, c);
-    if (off & 1u << PAD_FREEZE) {
+    if (off & 1u << PAD_FREEZE) {        /* (GLITCH / CHROMATIC let go) */
+        glt_on = 0u;
         v[0].loop = v[1].loop = 0;
-        frz_set = 0u;
+        chr_pitch = 0.0f;
     }
+    if (on & 1u << PAD_FREEZE)
+        chr_seen = chr_req;              /* (an old note's, not this hold's) */
     if (on & 1u << PAD_TAPESTOP && p_vinyl)
         sr_slice = -1;                   /* (a step's ROLL too) */
     if (on & 1u << PAD_TAPESTOP && p_vinyl) {   /* LOAF BREAKER: the vinyl slows what plays down to nothing: no gate,
@@ -1755,6 +1870,27 @@ void brk_render(float *out, uint32_t n)
     }
     if (pads != pads_now)
         pads_changed(b, pads, sl);
+    if (chr_req != chr_seen) {           /* CHROMATIC: a note on or off */
+        uint32_t c = chr_req;
+        int32_t cs = (int32_t)((c >> 8) & 255u) - 1;
+        chr_seen = c;
+        if (chroma_held()) {
+            glt_on = 0u;
+            if (cs >= 0 && (uint32_t)cs < b->nslices) {
+                voice_start(b, cs, 0, -1.0f, 1.0f);
+                v[cur].lo = (float)b->slice[cs];
+                v[cur].hi = (float)b->slice[cs + 1];
+                v[cur].loop = 1;
+                v[cur].wrap = 0u;
+                chr_pitch = (float)((int32_t)(c & 255u) - 64);
+            } else {
+                v[cur].loop = 0;
+                v[cur].gate_left = 0.0f;
+            }
+        }
+    }
+    if (!playing)
+        glt_on = 0u;
     if (roll_pad >= 0 && roll_slice >= 0)    /* the settings, followed while the pads are held */
         roll_len = ROLL_STEPS[p_ps.roll_div[roll_pad] % BRK_ROLL_DIVS] * sl;
     half = (pads >> PAD_HALF) & 1u ? brk_clampf(p_ps.half_speed, 0.25f, 0.75f) : 1.0f;
@@ -1838,6 +1974,16 @@ void brk_render(float *out, uint32_t n)
                 clk_left -= 1.0f;
             }
             step_age += 1.0f;
+            if (glt_on) {                /* GLITCH: the part's age; a stutter's repeats */
+                glt_age += 1.0f;
+                if (glt_kind == BRK_GK_STUTTER || glt_kind == BRK_GK_STUTTER2) {
+                    glt_left -= 1.0f;
+                    if (glt_left <= 0.0f) {
+                        glt_left += glt_rep;
+                        voice_start(b, glt_slice, 0, glt_at, 1.0f);
+                    }
+                }
+            }
             if (sr_slice >= 0) {         /* (a step's ROLL: its slice again) */
                 sr_left -= 1.0f;
                 if (sr_left <= 0.0f) {
@@ -1916,8 +2062,10 @@ void brk_render(float *out, uint32_t n)
             float fxp = 0.0f;            /* the pads' own pitch: the roll's ramp, the freeze's offset */
             if (roll_slice >= 0)
                 fxp += brk_clampf((float)roll_n * p_ps.roll_pitch, -36.0f, 36.0f);
-            if ((pads_now >> PAD_FREEZE) & 1u)
-                fxp += p_ps.frz_pitch;
+            fxp += chr_pitch;
+            if (glt_on && (glt_kind == BRK_GK_BEND_DOWN || glt_kind == BRK_GK_BEND_UP))   /* an octave across the part */
+                fxp += (glt_kind == BRK_GK_BEND_DOWN ? -12.0f : 12.0f) *
+                       brk_clampf(glt_age / (glt_len > 1.0f ? glt_len : 1.0f), 0.0f, 1.0f);
             fxp += K0->pitch;
             {                            /* (16 Dec 2026: worked out again only when it moves: the same function of
                                           * the same value, not 256 a block) */
@@ -1941,6 +2089,13 @@ void brk_render(float *out, uint32_t n)
             voice_sum(&v[0], voice_tick(b, &v[0], inc, pf), &acc, &ea, &va, &pa);
         if (v[1].active)
             voice_sum(&v[1], voice_tick(b, &v[1], inc, pf), &acc, &ea, &va, &pa);
+        if (glt_on && glt_kind == BRK_GK_CRUSH) {   /* GLITCH's crush: held ~7 kHz, 4 bits and the sign */
+            if (++glt_crush_n >= 6u) {
+                glt_crush_n = 0u;
+                glt_held = (float)(int32_t)(acc * (1.0f / 2048.0f)) * 2048.0f;
+            }
+            acc = glt_held;
+        }
         if (lv[0].active | lv[1].active) {   /* the layer: the tempo, HALF, REVERSE's speed, the tape, its own pitch */
             float lpf = brk_exp2f((p_pitch + K1->pitch) * (1.0f / 12.0f)), linc = ratio * half * tape;
             if (!keep) {
@@ -2050,7 +2205,10 @@ BRK_COLD void brk_init(void)
         }
     }
     bar = held_mask = pads_now = p_pads = 0u;
-    frz_set = 0u;
+    glt_on = 0u;
+    chr_seen = chr_req;
+    chr_pitch = 0.0f;
+    rnd_last = -1;
     p_playing = 0;
     to_next = 0.0f;
     tape = gate_amp = 1.0f;

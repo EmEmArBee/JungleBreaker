@@ -25,26 +25,11 @@ static void ovl_push(void)
     ovl_set(on, set.ovl_amt, set.ovl_rate, set.ovl_sweep);
     kick_ovl = 0u;                       /* Jungle Breaker: K&S, TSSS, METALLIZER instead (dsp/ovl.c, brk.c) */
 }
-static int ovl_ok(uint32_t e)            /* (an ARP effect the edition has: LOAF BREAKER BREAK v2, 19 Dec 2026, FLEXOR: "enlève
-                                          * ... les fonctions ARP qui servent pour les kicks x2, x4, triplets": none of the
-                                          * KICK ones) */
+static int ovl_ok(uint32_t e)            /* (Jungle Breaker: all sixteen: KICK X2, X4, TRI are K&S, TSSS, METALIZER) */
 {
-    return !LB_NOKICK || (e & 15u) < OV_KX2;
+    return (e & 15u) < 16u;
 }
-#if LB_NOKICK
-static uint32_t ovl_next(uint32_t e, int32_t d)   /* (the next effect it has, round) */
-{
-    uint32_t k;
-    for (k = 0; k < 16u; k++) {
-        e = (e + (d > 0 ? 1u : 15u)) & 15u;
-        if (ovl_ok(e))
-            break;
-    }
-    return e;
-}
-#else
-#define ovl_next(e, d) (((e) + ((d) > 0 ? 1u : 15u)) & 15u)   /* (every edition but BREAK: as it always was) */
-#endif
+#define ovl_next(e, d) (((e) + ((d) > 0 ? 1u : 15u)) & 15u)
 static void ovl_pad_key(uint32_t j, int down)   /* GLOUPI BREAKS: the ARP black key j (0..10) down or up */
 {
     uint16_t b = (uint16_t)(1u << (j % 11u));

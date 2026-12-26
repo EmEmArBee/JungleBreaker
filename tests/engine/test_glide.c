@@ -400,14 +400,12 @@ int main(void)
             run(BLOCK);
         while (brk_swap_waiting());
         run(4u * BLOCK);
-        brk_pad(PAD_FREEZE, 1);
-        from = at_w;
-        run(40u * BLOCK);
+        from = at_w;                     /* (Jungle Breaker: no FREEZE to hold it: the slice running on, checked) */
+        run(20u * BLOCK);
         brk_status(&st);
         q = longest_quiet(from, at_w);
-        brk_pad(PAD_FREEZE, 0);
         brk_pad(PAD_HALF, 0);
-        CHECK(st.slice >= 0 && st.slice < 16 && q < 64u, "HALF across a change to fewer slices, then FREEZE: a slice of "
+        CHECK(st.slice >= 0 && st.slice < 16 && q < 64u, "HALF across a change to fewer slices: a slice of "
               "the new break (%d), never a silence (%u)", (int)st.slice, q);
     }
     printf("%d of %d checks passed\n", checks - fails, checks);
