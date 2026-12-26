@@ -25,28 +25,36 @@
 # (*=), named and ordered by him; NUSKOOL, JUNGLE, APACHE and THEWORM out. Break Sort (10 Nov 2026, FLEXOR's listening
 # page, 0.193-0.196): AMEN20 164 and JUNGLE 175 in; AMEN04, AMEN13, IDM, AMEN10, BREAKIN and (0.200, for room) LO-FI
 # out. Before: Break Swap (9 Nov), the Break Picks tests.
+# Jungle Breaker: CHOPPAH's breaks (breaks/classics, commercial recordings)
+*   classics/the_winstons_amen_brother.wav   141.82  3+4  4  AMEN
+*   classics/james_brown_funky_drummer.wav   99.81  2  4  DRUMMER
+*   classics/lyn_collins_think_about_it.wav   113.78  2  4  THINK
+*   classics/incredible_bongo_band_apache.wav   114.78  2  4  APACHE
+*   classics/james_brown_cold_sweat.wav   114  2  4  COLD SWEAT
+*   classics/bobby_byrd_hot_pants.wav   114.78  2  4  HOT PANTS
+*   classics/lightnin_rod_sport.wav   120.69  2  4  SPORT
+*   classics/jimmy_mcgriff_the_worm.wav  109.79  2  4  THE WORM
+*   classics/rotary_connection_life_could.wav  99.81  2  4  LIFE COULD
+-   classics/skull_snaps_its_a_new_day.wav   94.81  2  4  NEW DAY
 -=  cw/cw_amen20_164.wav                        164     2     2   AMEN20 164
-*=  cw/cw_amen19_172.wav                        172     2     4   AMEN19 172
-*=  huge/cw_amen_updown.wav                     165     2     2   UPDOWN 165
+-=  cw/cw_amen19_172.wav                        172     2     4   AMEN19 172
+-=  huge/cw_amen_updown.wav                     165     2     2   UPDOWN 165
 -=  flexor/lil_texas_louder.wav                 175     2     2   LOUDER 175
 -=  flexor/the_satan_gangzta_cash.wav           200     2     2   SATAN 200
 -=  flexor/tripped_matt_green_underground_panther_jacket.wav 170 2 2 PANTHER 170
 -=  flexor/dolphin_rotterdam_shuffle.wav        190     2     2   SHUFFLE 190
-*=  flexor/dngn_drgns_focuz_dngn_drgns_remix.wav    175     2     2   FOCUZ 175
+-=  flexor/dngn_drgns_focuz_dngn_drgns_remix.wav    175     2     2   FOCUZ 175
 -=  flexor/dolphin_bangphase.wav                    155     2     2   BANGPHS 155
 #
 # out of the base on 14 Nov 2026 (FLEXOR, 0.9.34: THEWORM, then NUSKOOL, JUNGLE and APACHE for his five; 0.9.40 AKIRA 190,
 # to the library below; THINK 114 on an even grid, 0.9.40; 0.9.43, FLEXOR's Break Lab 2: THINK 114 out, FOCUZ 175 and TIMES 175 in)
 -=  huge/cw_amen_nuskool.wav                    139.99  2     4   NUSKOOL 140
--=  classics/lyn_collins_think_about_it.wav     113.78  2     4   THINK 114
 -=  huge/cw_amen_jungle.wav                     175     2     2   JUNGLE 175
--=  classics/incredible_bongo_band_apache.wav   114.78  2     4   APACHE 115
--=  classics/jimmy_mcgriff_the_worm.wav         109.79  2     4   THEWORM 110
 -=  cw/cw_amen15_174.wav                        174     2     4   AMEN15 174
 #
 # out of the base on 10 Nov 2026 (Break Sort; IDM was in 0.193-0.194, AMEN10 0.193-0.195, LO-FI 0.196-0.199):
 -=  huge/cw_amen_lo-fi.wav                      165.06  1     1   LO-FI 165
-*=  cw/cw_amen10_135.wav                        135     2     2   AMEN10 135
+-=  cw/cw_amen10_135.wav                        135     2     2   AMEN10 135
 -=  cw/cw_amen04_170.wav                        170     2     2   AMEN04 170
 -=  cw/cw_amen13_173.wav                        173     2     4   AMEN13 173
 -=  huge/cw_amen_idm.wav                        169     2     4   IDM 169
@@ -55,9 +63,7 @@
 # out of the base on 9 Nov 2026 (Break Swap): CHOPPER, DRUMMER; kept aside (Break Swap KEEP): AMEN02, AMEN08, AMEN10,
 # AMEN11, AMEN12, EARLY, AMEN01, EQUIL, AMEN18
 -=  huge/cw_amen_chopper.wav                    171.78  2     2   CHOPPER 172
--=  classics/james_brown_funky_drummer.wav      99.81   2     4   DRUMMER 100
 -=  cw/cw_amen02_165.wav                        165     2     2   AMEN02 165
--=  classics/bobby_byrd_hot_pants.wav           114.78  2     4   HOTPANT 115
 #
 # flexor/: FLEXOR's breaks (14 Nov 2026), sampled from artists' records (not royalty free: flexor/README.md), all at
 # -12 LUFS on an even grid; those not in the firmware (in the site's library):
@@ -92,11 +98,6 @@
 -=  flexor/krtm_horsepowder_break_2.wav               150     2     2   HORSEP2 150
 #
 # classics/: ten breaks from the records (32-bit float WAV, 4 bars each, tempos from their lengths)
--=  classics/the_winstons_amen_brother.wav      141.82  3+4   4   AMEN 145
--=  classics/james_brown_cold_sweat.wav         114     2     4   COLDSWE 114
--=  classics/lightnin_rod_sport.wav             120.69  2     4   SPORT 121
--=  classics/rotary_connection_life_could.wav   99.81   2     4   LIFECOU 100
--=  classics/skull_snaps_its_a_new_day.wav      94.81   2     4   NEWDAY 95
 #
 # cw/, huge/: Cyberworm's 60 royalty-free Amen loops (the firmware's breaks until 1 Nov 2026)
 -=  huge/cw_amen_beasty.wav                     127.27  2     4   BEASTY 127
@@ -134,7 +135,7 @@
 -=  huge/cw_amen_equil.wav                      174.98  2     2   EQUIL 175
 -=  cw/cw_amen01_175.wav                        175     2     2   AMEN01 175
 -=  cw/cw_amen09_175.wav                        175     2     2   AMEN09 175
-*=  cw/cw_amen14_175.wav                        175     2     2   AMEN14 175
+-=  cw/cw_amen14_175.wav                        175     2     2   AMEN14 175
 -=  cw/cw_amen17_175.wav                        175     2     4   AMEN17 175
 -=  huge/cw_amen_funk2.wav                      175.01  2     2   FUNK2 175
 -=  huge/cw_amen_rough.wav                      175     2     3   ROUGH 175

@@ -5481,7 +5481,14 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
                                           * kick": no kick hit at all, not even a silent lane for DUCK or CROSS) */
             nk = 0u;
 #endif
-            kick_hit_n += nk;
+            {                            /* (Jungle Breaker: no drums, the lights and SCREEN FX on the break's kicks:
+                                          * the slices begun on a step that hold one) */
+                uint16_t ko[8];
+                uint8_t kr[8];
+                uint32_t a, nh = brk_hit_events(ko, kr, 8u);
+                for (a = 0; a < nh && set.brk_level; a++)
+                    kick_hit_n += kr[a] >> BRK_ROLE_KICK & 1u;
+            }
             if (nte_kf != 1.0f)         /* (8 Dec 2026: an NTE key held or latched, its TARGET the kick: every hit its
                                           * note) */
                 for (i = 0; i < nk; i++)

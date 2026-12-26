@@ -68,6 +68,7 @@ enum { BRK_SROLL_OFF, BRK_SROLL_4, BRK_SROLL_3_16, BRK_SROLL_8, BRK_SROLL_3_32, 
  * (bits 2-5, 0: 2). frz_pitch: GLITCH's word, a whole number below 2^24 (exact in a float), bit 23 set; else (an older
  * save's) the defaults */
 enum { BRK_RND_SHUFFLE, BRK_RND_DRIFT, BRK_RND_TWIST, BRK_RND_MODES };
+enum { RT_NONE, RT_REV, RT_RPT, RT_RAT, BRK_RT };
 #define BRK_RND_RANGE 8u
 #define BRK_RND_MODE(b) (((b) & 3u) % BRK_RND_MODES)
 #define BRK_RND_REACH(b) ((((b) >> 2) & 15u) ? (((b) >> 2) & 15u) > BRK_RND_RANGE ? BRK_RND_RANGE : (((b) >> 2) & 15u) : 2u)
@@ -195,6 +196,12 @@ typedef struct {
     float phase16;                       /* (16 Dec 2026) how far into the tempo's 16th, 0..1: bar16's, bar64's, pat_pos's
                                           * (phase is the break's step's: two 16ths in HALF, half of one in DOUBLE;
                                           * NORMAL the same number) */
+    uint32_t steps;                      /* (Jungle Breaker, from CHOPPAH) steps begun since the reset */
+    uint32_t rnd_at;                     /* RANDOM's last roll: its steps count (= steps: this step), 0 none */
+    int8_t rnd_grid;                     /* the slice the loop would have played there */
+    int8_t rnd_slice;                    /* the slice it played */
+    int8_t rnd_pitch;                    /* its pitch, semitones */
+    uint8_t rnd_twist;                   /* RT_*: TWIST's twist on it */
 } brk_status_t;
 
 void brk_init(void);

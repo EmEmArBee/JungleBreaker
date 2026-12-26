@@ -1225,6 +1225,9 @@ BRK_COLD static void step_shape(float gain)
 }
 /* RANDOM's roll (CHOPPAH's three modes): SHUFFLE any slice, DRIFT 1..RANGE slices from the loop's, TWIST any slice
  * with, now and then, reversed, the last one again, or two hits in the step */
+static uint32_t rnd_at_step;             /* (the screen's: what the last roll did) */
+static int8_t rnd_grid_s, rnd_slice_s, rnd_pitch_s;
+static uint8_t rnd_twist_s;
 BRK_COLD static int32_t rnd_roll(const brk_break_t *b, int *rev)
 {
     uint32_t mode = BRK_RND_MODE(p_ps.frz_len), n = b->nslices, ls = loop_steps(b);
@@ -1238,10 +1241,12 @@ BRK_COLD static int32_t rnd_roll(const brk_break_t *b, int *rev)
     } else
         s = (int32_t)(brk_rand(&rng) % n);
     step_pitch = (float)(int32_t)((brk_randf(&rng) * 2.0f - 1.0f) * p_ps.rnd_pitch);
+    rnd_twist_s = RT_NONE;
     if (mode == BRK_RND_TWIST && brk_randf(&rng) * 100.0f < (float)BRK_GLTW_TWIST(brk_glt_word(p_ps.frz_pitch))) {
         uint32_t k = brk_rand(&rng) % 3u;
         if (k == 1u && (rnd_last < 0 || (uint32_t)rnd_last >= n))
             k = 0u;
+        rnd_twist_s = (uint8_t)(RT_REV + k);
         if (k == 0u)
             *rev ^= 1;
         else if (k == 1u)
@@ -1257,6 +1262,10 @@ BRK_COLD static int32_t rnd_roll(const brk_break_t *b, int *rev)
         }
     }
     rnd_last = s;
+    rnd_at_step = steps_total + 1u;   /* (the count as the screen reads it: after this step) */
+    rnd_grid_s = (int8_t)g;
+    rnd_slice_s = (int8_t)s;
+    rnd_pitch_s = (int8_t)step_pitch;
     return s;
 }
 static int32_t slice_at(const brk_break_t *b, float at)   /* the slice that sample is in (the slices not even) */
@@ -2138,6 +2147,12 @@ void brk_render(float *out, uint32_t n)
     status.roll_div = (uint8_t)(roll_pad >= 0 ? p_ps.roll_div[roll_pad] % BRK_ROLL_DIVS : 0u);
     status.roll_n = (uint16_t)roll_n;
     status.roll_slice = roll_slice;
+    status.steps = steps_total;
+    status.rnd_at = rnd_at_step;
+    status.rnd_grid = rnd_grid_s;
+    status.rnd_slice = rnd_slice_s;
+    status.rnd_pitch = rnd_pitch_s;
+    status.rnd_twist = rnd_twist_s;
     status.tape = tape;
     status.gate = gate_amp;
     status.phase = step_in_len ? brk_clampf(step_age / (float)step_in_len, 0.0f, 1.0f) : 0.0f;
@@ -2209,6 +2224,7 @@ BRK_COLD void brk_init(void)
     chr_seen = chr_req;
     chr_pitch = 0.0f;
     rnd_last = -1;
+    rnd_at_step = 0u;
     p_playing = 0;
     to_next = 0.0f;
     tape = gate_amp = 1.0f;
