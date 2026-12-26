@@ -32,9 +32,9 @@
 *   classics/incredible_bongo_band_apache.wav   114.78  2  4  APACHE
 *   classics/james_brown_cold_sweat.wav   114  2  4  COLD SWEAT
 *   classics/bobby_byrd_hot_pants.wav   114.78  2  4  HOT PANTS
-*   classics/lightnin_rod_sport.wav   120.69  2  4  SPORT
-*   classics/jimmy_mcgriff_the_worm.wav  109.79  2  4  THE WORM
-*   classics/rotary_connection_life_could.wav  99.81  2  4  LIFE COULD
+-   classics/lightnin_rod_sport.wav   120.69  2  4  SPORT
+-   classics/jimmy_mcgriff_the_worm.wav  109.79  2  4  THE WORM
+-   classics/rotary_connection_life_could.wav  99.81  2  4  LIFE COULD
 -   classics/skull_snaps_its_a_new_day.wav   94.81  2  4  NEW DAY
 -=  cw/cw_amen20_164.wav                        164     2     2   AMEN20 164
 -=  cw/cw_amen19_172.wav                        172     2     4   AMEN19 172
