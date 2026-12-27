@@ -870,13 +870,13 @@ static uint8_t xo_key;                  /* (9 Dec 2026: SK_XO turned by the XSB 
  * a newcomer reads; the code keeps TERROR's) */
 static const char *const SK_NAME[SK_N] = {"DUCK", "SCREAM", "COMP", "DISTO", "DISTO +", "DRIVE", "D+ TYPE",
                                           "D+ SCREECH", "D+ TAIL", "TUNE", "DECAY", "REV BASS", "GLIDE", "CLEAN SUB",
-                                          "MORPH", "PITCH DROP", "RUMBLE", "PUNCH", "DRUM FLT", "HOLD", "KICK FX", "SUB DRIVE",
+                                          "MORPH", "PITCH DROP", "RUMBLE", "PUNCH", "BRK HP FLT", "HOLD", "KICK FX", "SUB DRIVE",
                                           "PRE LOW", "PRE MID", "PRE HIGH", "PRE LO FREQ", "PRE MID FREQ", "PRE HI FREQ",
-                                          "BRK FLT", "XSUB FREQ", "GATE", "PRE LOW Q", "PRE MID Q", "PRE HIGH Q"};
+                                          "BRK LP FLT", "XSUB FREQ", "GATE", "PRE LOW Q", "PRE MID Q", "PRE HIGH Q"};
 static const char *const SK_SHORT[SK_N] = {"DUCK", "SCREAM", "COMP", "DISTO", "D+ DRIVE", "DRIVE", "D+ TYPE", "SCRCH",
                                            "D+ TAIL", "TUNE", "DECAY", "REV B", "GLIDE", "C SUB", "MORPH", "P DROP",
-                                           "RUMBLE", "PUNCH", "D FLT", "HOLD", "K FX", "SUB DRV", "P LOW",
-                                           "P MID", "P HIGH", "P LO F", "P MID F", "P HI F", "B FLT", "X FREQ", "GATE",
+                                           "RUMBLE", "PUNCH", "HP FLT", "HOLD", "K FX", "SUB DRV", "P LOW",
+                                           "P MID", "P HIGH", "P LO F", "P MID F", "P HI F", "LP FLT", "X FREQ", "GATE",
                                            "P LO Q", "P MID Q", "P HI Q"};
 /* (18 Dec 2026, for room: each name once in SKN_NAME, SK_KNOB's cells a byte each, SKN_*) */
 enum { SKN_AMOUNT, SKN_ATTACK, SKN_RELEASE, SKN_DUCKS, SKN_SUB, SKN_SCREAM, SKN_PUSH, SKN_RATIO, SKN_FIZZ,
@@ -943,6 +943,8 @@ static int sk_brk(uint32_t f)            /* (a knob function the edition has: LO
 static uint32_t home_k4(void)
 {
     uint32_t v = kx2.rsv[HK4_RSV];
+    if (LB_NOKICK)                        /* (Jungle Breaker: HOME's K4 the pitch, always) */
+        return 10u;
     if (set2.hk4 && set2.hk4 <= SK_N && sk_live(set2.hk4 - 1u))   /* (0.9.95: set2's whole byte, any function) */
         return set2.hk4 - 1u;
     if ((v & 0xE0u) == 0xC0u && (v & 0x1Fu) < 3u)   /* (0.9.94: the PRE Qs, past the five bits: 0xC0 | Q's band) */
@@ -990,8 +992,8 @@ static uint32_t selk_fn(uint32_t knob)   /* the function SEL + K1..K4 turns */
     uint32_t c = sk_code(knob & 3u);
 #if LB_NOKICK                             /* (LOAF BREAKER BREAK: a kick's function never: HOME's three) */
     static const uint8_t HF[4] = {SK_GATE, SK_BFLT, 18u, SK_BFLT};
-    uint32_t f = c && c <= SK_CODES && sk_live(SK_CODE[c - 1u]) ? SK_CODE[c - 1u] : SK_OWN[knob & 3u];
-    return sk_brk(f) ? f : HF[knob & 3u];
+    (void)c;
+    return HF[knob & 3u];                /* (nothing to assign any more) */
 #endif
     return c && c <= SK_CODES && sk_live(SK_CODE[c - 1u]) ? SK_CODE[c - 1u] : SK_OWN[knob & 3u];
 }
@@ -3070,7 +3072,7 @@ static void hk_turn(int i, int32_t d)
 {
     (void)i;
     home_k4_set(AS_ORD[clamp((int32_t)as_at(home_k4()) + (d > 0 ? 1 : -1), 0, (int32_t)AS_N - 1)]);
-    app_say("HOME K4", home_k4() == 10u ? "SUB DECAY" : SK_NAME[home_k4() % SK_N]);
+    app_say("HOME K4", !sk_brk(home_k4()) ? "-" : home_k4() == 10u ? "SUB DECAY" : SK_NAME[home_k4() % SK_N]);
     ui.redraw |= RG_BLOCKS | RG_FOOT;
 }
 static void hk_fam_turn(int32_t d)
@@ -3087,21 +3089,24 @@ static void draw_list(int hk)
     uint32_t band, k, r, top;
     char t[16];
     top = cur < 3 ? 0u : (uint32_t)cur - 3u;   /* (the list's eight rows, the knob's own the fourth when it can) */
-    if (top > AS_N - 8u)
-        top = AS_N - 8u;
+    if (top + 8u > AS_N)
+        top = AS_N > 8u ? AS_N - 8u : 0u;
     for (band = 0; band < 2u; band++) {
         cv_begin(240, 52, C_BLACK);
         if (hk) {                        /* (left: HOME's K4, one card the height of the list) */
             uint32_t f = home_k4();
+            int none = !sk_brk(f);      /* (Jungle Breaker: nothing given to K4: no SUB DECAY) */
             int32_t y = -(int32_t)band * 52;
             cv_rect(0, y, 92, 103, C_BLOCK_HI);
             cv_text(3, y + 3, &FONT_T, "HOME", C_BLACK);
             cv_text(3, y + 14, &FONT_XS, "K4", C_BLACK);
-            cv_text(3, y + 40, &FONT_XS, f == 10u ? "SUB DECAY" : sk_short(f), C_BLACK);
-            selk_value(f, 0, t);
+            cv_text(3, y + 40, &FONT_XS, none ? "-" : f == 10u ? "SUB DECAY" : sk_short(f), C_BLACK);
+            t[0] = 0;
+            if (!none)
+                selk_value(f, 0, t);
             cv_text(3, y + 58, &FONT_XS, t, C_WHITE);
             cv_rect(3, y + 92, 86, 4, C_BLACK);
-            cv_rect(3, y + 92, (int32_t)(sk_norm(f, 0) * 86.0f + 0.5f), 4, C_WHITE);
+            cv_rect(3, y + 92, none ? 0 : (int32_t)(sk_norm(f, 0) * 86.0f + 0.5f), 4, C_WHITE);
         }
         for (k = band * 2u; !hk && k < band * 2u + 2u; k++) {   /* (left: the four knobs) */
             int32_t y = (int32_t)(k % 2u) * 26;
@@ -3117,7 +3122,7 @@ static void draw_list(int hk)
             if (f != AS_NONE)
                 cv_rect(60, y + 21, (int32_t)(sk_norm(f, 0) * 29.0f + 0.5f), 2, on ? C_WHITE : C_HI);
         }
-        for (r = band * 4u; r < band * 4u + 4u; r++) {   /* (right: the list, 13 rows each) */
+        for (r = band * 4u; r < band * 4u + 4u && top + r < AS_N; r++) {   /* (right: the list, 13 rows each) */
             uint32_t at = top + r, f = AS_ORD[at], g = as_fam(at), j;
             int32_t y = (int32_t)(r % 4u) * 13;
             int on = (int32_t)at == cur;

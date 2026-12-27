@@ -86,7 +86,9 @@ static inline uint32_t brk_glt_word(float f)
 }
 enum { BRK_GK_CLEAN, BRK_GK_STUTTER, BRK_GK_STUTTER2, BRK_GK_CRUSH, BRK_GK_BEND_DOWN, BRK_GK_BEND_UP,
        BRK_GK_REVERSE, BRK_GK };
-uint32_t brk_glitch_kind(uint32_t word, uint32_t part);
+uint32_t brk_glitch_kind(uint32_t word, uint32_t part);   /* (the factory pattern's) */
+void brk_glitch_user(uint32_t var, const uint8_t *cells);   /* PATTERN var as drawn: 16 cells, 4 bits each; 0: factory */
+int brk_glitch_part(void);                              /* the part sounding, -1 none */
 void brk_mutate(float chance);                          /* HAMMERHEAD: a step's chance of a passing variation */
 void brk_chroma(int32_t slice, int semis);              /* CHROMATIC: the slice looped at semis; slice -1 let go */
 

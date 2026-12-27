@@ -42,8 +42,19 @@ static const uint8_t OP_ORD[9] = {0u, 1u, 2u, 7u, 8u, 3u, 4u, 5u, 6u};   /* (ARP
 #else
 #define OP_N(r) ((r) ? 9u : 7u)
 #endif
-static uint32_t op_n(void) { return OP_N(rec_bk()); }
-static uint32_t op_at(uint32_t i) { return rec_bk() ? OP_ORD[i % OP_N(1)] : i % OP_N(0); }   /* (the i-th tab's page) */
+static uint32_t op_n(void) { return OP_N(rec_bk()) - (LB_NOKICK ? 2u : 0u); }
+static uint32_t op_at(uint32_t i)        /* (the i-th tab's page) */
+{
+    uint32_t j, p, n = OP_N(rec_bk());
+    for (j = 0; j < n; j++) {
+        p = rec_bk() ? OP_ORD[j] : j;
+        if (LB_NOKICK && (p == 3u || p == 4u))   /* (Jungle Breaker: no ASSIGN, no HOME K4) */
+            continue;
+        if (!i--)
+            return p;
+    }
+    return 0u;
+}
 static void home_back(void)              /* (LOAF BREAKER, 0.9.2, FLEXOR: a page's button again, where SELECT and
                                           * ALGORITHM move in it: back to HOME, the main page) */
 {
@@ -268,8 +279,6 @@ static int nk_cut(int i)                 /* (LOAF BREAKER BREAK v2, 19 Dec 2026,
         return (ui.mpage == 0u && i == 2) || ((ui.mpage == 1u || ui.mpage == 2u) && i == 2) ||
                (ui.mpage == 3u && i >= 2) || (ui.mpage == 4u && i == 3) || (ui.mpage == 1u && i == 3);   /* (ROLL's
                                           * THRU: the break's alone) */
-    if (ui.page == PG_GLOBAL && ui.gpage == 2u)   /* (SETUP's KICK EQ) */
-        return i == 1;
     if (ui.page == PG_TRACK && ui.tpage == 2u && !RST_ON)   /* (DROP's AFTER DROP KICK) */
         return i == 2;
 #endif
@@ -676,6 +685,7 @@ static void reset_all(void)
     drops_init();                        /* (0.9.58: DROP 1-8 all as the defaults, DROP 1 selected) */
     mo_defaults();                       /* (0.9.85: no motion) */
     kx2.rsv[HK4_RSV] = 0u;               /* (0.9.86: HOME's K4 SUB DECAY again) */
+    glt_clear_all();                     /* (Jungle Breaker: GLITCH's patterns as from the factory) */
     set2_defaults();                     /* (0.9.95: set2's, CHAOS+ too) */
     klab_defaults();                     /* (LOAF BREAKER: the KICK LAB off on every kick) */
     kx2_defaults();                      /* (0.9.45: TOK and the TAIL GATE off on every kick) */
@@ -1551,6 +1561,10 @@ static void enc_one(int k, int32_t d, uint32_t btn)   /* an encoder turned d (in
         ui.fx_turned = 1u;           /* (FX + a knob: not the next part) */
     if (!(btn & 1u << B_SEL))
         ui.help = 0u;                /* (a knob closes the card) */
+    if (glt_ed && k >= EN_K1 && k <= EN_K4) {
+        glt_knob(k - EN_K1, d);
+        return;
+    }
     if (k == EN_SELECT && btn & 1u << B_SEL) {   /* LOAF BREAKER: SEL + SELECT, on any page: the tempo (4 Dec 2026,
                                       * FLEXOR: "sel + select = bpm n'importe où"; the drums' filter until then, HOME's
                                       * K3 and a knob function still) */
@@ -2190,6 +2204,35 @@ static void input(void)
                                           * second, the way out) */
     }
     raw = keys;
+    for (i = 0; i < 11u; i++)            /* (Jungle Breaker: SEL + the GLITCH key, its editor, in and out) */
+        if (kdn >> BK[i] & 1u && btn & 1u << B_SEL && bk_fn(i) == PAD_FREEZE && !selb_fn(i)) {
+            ui.tap_combo = 1u;
+            if (glt_ed)
+                glt_close();
+            else
+                glt_open();
+            kdn &= ~(1u << BK[i]);
+        }
+    if (glt_ed) {
+        uint32_t wm = 0u;
+        if (bdn & ~(1u << B_SEL | 1u << B_PLAY | 1u << B_OCTUP | 1u << B_OCTDN)) {   /* (HOME out; a page button too) */
+            glt_close();
+            if (bdn & 1u << B_HOME) {
+                bdn &= ~(1u << B_HOME);
+                ui.home_combo = 1u;
+                ui.cdj_skip = 1u;
+            }
+        } else {
+            for (i = 0; i < 16u; i++) {
+                if (kdn >> WK[i] & 1u)
+                    glt_tap(i);
+                wm |= 1u << WK[i];
+            }
+            keys &= ~wm;
+            kdn &= ~(wm | PAD_BIT(PAD_FREEZE));
+            kup &= ~(wm | PAD_BIT(PAD_FREEZE));
+        }
+    }
     for (i = 0; i < 16u; i++)            /* (0.9.56, FLEXOR: SEL + a white key: the key as without SEL, and SEL let go
                                           * after it no click, no card; SEL WHITE's shortcuts gone in 0.9.71, FLEXOR) */
         if (kdn & 1u << WK[i] && btn & 1u << B_SEL && !drum_hear_key(i))
@@ -3386,6 +3429,12 @@ static void leds(void)
             b = k = 0u;
         mb = mk = 0u;
     }
+    if (glt_ed) {                        /* (Jungle Breaker: GLITCH's editor: the treated cells' keys lit) */
+        uint32_t c;
+        for (c = 0; c < glt_cells(); c++)
+            if (glt_cell(c))
+                k |= 1u << WK[c];
+    }
     tut_leds(&b, &k, st.playing);        /* (LOAF BREAKER: the TUTORIAL's step: its buttons and keys blinking) */
     {                                    /* (0.9.57, FLEXOR: four levels: lit, mid, the GLOW (SYSTEM › LIGHTS K1, any
                                           * strength: plat_dim_ns), off; every button and key glows at rest. PLAY: its
@@ -4260,6 +4309,10 @@ static void draw_foot(const brk_status_t *st)
     char t[16];
     int ed = edit_page();
     draw_tabs();
+    if (glt_ed) {
+        glt_foot();
+        return;
+    }
     if (ed && !ui.sel_foot && ui.shown < 0 && foot_pad() < 0 && !ui.x2_focus && !ui.kil_focus) {
         if (ui.page == PG_KICK)          /* (the part's knobs: its cards, as large as they were) */
             kick_cards();
@@ -4797,6 +4850,8 @@ void app_frame(void)
     }
     ui.touched = 0u;
     brk_status(&st);
+    if (glt_ed)
+        glt_frame(&st);
     b = brk_get_break();
     {                                    /* LOAF BREAKER: AUTO SAVE. A change waits a minute, then is saved once PLAY
                                           * has been stopped 20 s (a flash write stalls the sound: never while playing;
@@ -4863,7 +4918,7 @@ void app_frame(void)
             ui.redraw |= RG_FOOT | RG_BLOCKS;
         } else if (!ui.cdj_skip && home && !home_paged() && ui.btn & 1u << B_HOME && now - ui.home_t >= 350u) {
             ui.blocks ^= 1u;
-            set.bkeys.bk[BK_VIEW] = ui.blocks;   /* (0.9.2: HOME's SETTINGS' VIEW, kept) */
+            set.bkeys.bk[BK_VIEW] = (uint8_t)((set.bkeys.bk[BK_VIEW] & ~1u) | ui.blocks);   /* (0.9.2: VIEW kept) */
             set_dirty = 1u;
             ui.cdj_skip = 1u;
             ui.home_combo = 1u;
@@ -4989,7 +5044,9 @@ void app_frame(void)
     {                                    /* the strip: a held key's loop, a held pad's animation, or the blocks */
         int16_t want = -1;
         int kt = key_tuned();
-        if (ui.help)                     /* SEL held: its combinations */
+        if (glt_ed)
+            want = -1;
+        else if (ui.help)                /* SEL held: its combinations */
             want = -2;
         else if (kt >= 0 && (ui.key_turned || now - ui.key_since >= KEY_SHOW_MS))
             want = (int16_t)(100 + kt);
@@ -5153,7 +5210,9 @@ void app_frame(void)
     }
     if (ui.redraw & RG_BLOCKS) {
         blk_draws++;
-        if (ui.page == PG_OVL)
+        if (glt_ed)
+            glt_draw();
+        else if (ui.page == PG_OVL)
             draw_ovl();
         else if (ui.page == PG_TRACK || RST_ON)
             draw_track();

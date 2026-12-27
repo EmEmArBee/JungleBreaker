@@ -1278,6 +1278,21 @@ static int32_t slice_at(const brk_break_t *b, float at)   /* the slice that samp
         s++;
     return s;
 }
+static uint8_t glt_usr[8][8];            /* the player's patterns, 16 cells of 4 bits */
+static uint32_t glt_usr_mask;
+static int glt_part_now = -1;
+BRK_COLD void brk_glitch_user(uint32_t var, const uint8_t *cells)
+{
+    var &= 7u;
+    if (cells) {
+        uint32_t i;
+        for (i = 0; i < 8u; i++)
+            glt_usr[var][i] = cells[i];
+        glt_usr_mask |= 1u << var;
+    } else
+        glt_usr_mask &= ~(1u << var);
+}
+int brk_glitch_part(void) { return glt_on ? glt_part_now : -1; }
 /* GLITCH: a part begins (gs steps of the grid): its treatment, and what it does to the voice now */
 BRK_COLD static void glt_start(const brk_break_t *b, uint32_t w, uint32_t gs)
 {
@@ -1285,7 +1300,12 @@ BRK_COLD static void glt_start(const brk_break_t *b, uint32_t w, uint32_t gs)
     float gp = (float)b->len * (float)at / (float)n;
     int32_t sl0 = slice_at(b, gp + 1.0f);
     glt_on = 1u;
-    glt_kind = (uint8_t)brk_glitch_kind(w, ((steps_total - pat_org) % ps) / gs);
+    {
+        uint32_t part = ((steps_total - pat_org) % ps) / gs, var = BRK_GLTW_VAR(w), c = (part * gs) & 15u;
+        glt_part_now = (int)part;
+        glt_kind = (uint8_t)(glt_usr_mask >> var & 1u ? ((uint32_t)glt_usr[var][c >> 1] >> (c & 1u) * 4u & 15u) % BRK_GK
+                                                      : brk_glitch_kind(w, part));
+    }
     glt_age = 0.0f;
     glt_len = (float)step_in_len * (float)gs;
     K0->pitch = 0.0f;

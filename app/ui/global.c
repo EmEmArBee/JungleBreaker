@@ -124,7 +124,7 @@ static void global_value(int i, char *t)
         if (i == 0)                      /* (LOAF BREAKER, 0.237: the names nine letters at most, to fit its column) */
             text_cat(t, SKIN_NAME[skin_idx()]);
         else if (i == 1)                 /* (0.9.57, FLEXOR: KICK EQ, EXPERT's; WAVE ZOOM until 0.9.1) */
-            text_cat(t, bend_vinyl() ? "VINYL" : "TEMPO");
+            text_cat(t, bend_vinyl() ? "VINYL" : bend_hold() ? "HOLD" : "TEMPO");
         else if (i == 2)                 /* (TUTORIAL, left of BEGINNER) */
             text_cat(t, tut_on() ? "TUTORIAL" : NOVICE ? "BEGINNER" : "EXPERT");
         else
@@ -289,9 +289,13 @@ static void global_turn(int i, int32_t d)
             app_say("SKIN", SKIN_NAME[skin_idx()]);
             ui.redraw = RG_ALL;
         } else if (i == 1) {             /* Jungle Breaker: K2, what HOME's K4 bend does */
-            set.bkeys.bk[BK_VIEW] = (uint8_t)(d < 0 ? set.bkeys.bk[BK_VIEW] | 2u : set.bkeys.bk[BK_VIEW] & ~2u);
+            {                            /* (left to right: VINYL, TEMPO, HOLD) */
+                int32_t m = bend_vinyl() ? 0 : bend_hold() ? 2 : 1;
+                m = clamp(m + (d > 0 ? 1 : -1), 0, 2);
+                set.bkeys.bk[BK_VIEW] = (uint8_t)((set.bkeys.bk[BK_VIEW] & ~6u) | (m == 0 ? 2u : m == 2 ? 4u : 0u));
+            }
             changed();
-            app_say("K4 BEND", bend_vinyl() ? "VINYL: PITCH + SPEED" : "TEMPO KEPT");
+            app_say("K4 BEND", bend_vinyl() ? "VINYL: PITCH + SPEED" : bend_hold() ? "PITCH STAYS" : "TEMPO KEPT");
             ui.redraw |= RG_BLOCKS | RG_FOOT;
             return;
         } else if (i == 2) {             /* K3 MODE: right EXPERT, left BEGINNER (left again, the TUTORIAL; right from
@@ -719,8 +723,8 @@ static void draw_global(const brk_status_t *st)
         cv_blit(0, 44);
         cv_begin(240, 52, C_BLACK);
         cv_text(6, 2, &FONT_T, "K2 BEND", C_GRAY);
-        cv_text(96, 2, &FONT_T, bend_vinyl() ? "VINYL" : "TEMPO", C_HI);
-        cv_text(96, 14, &FONT_XS, bend_vinyl() ? "PITCH AND SPEED" : "STAYS ON THE BEAT", C_DIM);
+        cv_text(96, 2, &FONT_T, bend_vinyl() ? "VINYL" : bend_hold() ? "HOLD" : "TEMPO", C_HI);
+        cv_text(96, 14, &FONT_XS, bend_vinyl() ? "PITCH AND SPEED" : bend_hold() ? "PITCH STAYS PUT" : "STAYS ON THE BEAT", C_DIM);
         cv_rect(0, 33, 240, 19, C_HI);   /* (3 Dec 2026, FLEXOR: "insister visuellement sur l'endroit dans GLO où changer
                                           * de mode de complexité (surligner)": the line lit, its card framed) */
         cv_text(6, 37, &FONT_T, "K3 MODE", C_BLACK);
@@ -1161,7 +1165,7 @@ static uint32_t pl_row(void)             /* the row, made valid (a lane shortene
         return PL_MIX;
     return r % 4u < pl_bars(r / 4u) ? r : r & ~3u;
 }
-static const char *const PE_NAME[4] = {"PRESET", "BRK FLT", "DRUM FLT", "PICK"};   /* (5 Dec 2026: BEGINNER's BRK SEQ) */
+static const char *const PE_NAME[4] = {"PRESET", "BRK LP FLT", "BRK HP FLT", "PICK"};   /* (5 Dec 2026: BEGINNER's BRK SEQ) */
 static const char *pl_kname(int i)       /* (the row's knobs' names) */
 {
     uint32_t r = pl_row();

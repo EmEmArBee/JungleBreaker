@@ -243,7 +243,7 @@ enum { PK__, PK_RATE, PK_START, PK_DRUM_FLT, PK_DECAY, PK_SPEED, PK_LATCH, PK_LE
        PK_WHERE, PK_PATTERN, PK_PICK, PK_VARY, PK_GAPS, PK_BREAK_TIME, PK_2ND, PK_3RD, PK_4TH, PK_5TH, PK_SCREAM,
        PK_SCREECH, PK_D_DRIVE, PK_D_TYPE, PK_D_TAIL, PK_TYPE, PK_DEPTH, PK_LEVEL, PK_KICK, PK_SNARE, PK_HAT,
        PK_ACTIVE, PK_NOTE, PK_N };
-static const char *const PK_NAME[PK_N] = {0, "RATE", "START", "DRUM FLT", "DECAY", "SPEED", "LATCH", "LENGTH",
+static const char *const PK_NAME[PK_N] = {0, "RATE", "START", "BRK HP FLT", "DECAY", "SPEED", "LATCH", "LENGTH",
                                           "PITCH", "M. TEMPO", "THRU", "STOP", "SPIN UP", "AMOUNT", "TARGET", "RESO",
                                           "TIME", "FEEDBACK", "TONE", "MIX", "EFFECT", "MUTES", "LINK FX", "LINK TO",
                                           "DISTO", "DRIVE", "SUB DRIVE", "MODE", "REVERB", "SEED", "CHAOS", "ROLLS",
@@ -257,9 +257,9 @@ static const uint8_t PAD_KNOB[BKF_N][4] = {   /* (LOAF BREAKER: by function, app
                                           * repeat: RATE, DECAY, PITCH a repeat, LEVEL) */
     {PK_RATE, PK_DECAY, PK_PITCH, PK_LEVEL},
     {PK_SPEED, PK__, PK__, PK_LATCH}, {PK_MODE, PK_TIME, PK_AMOUNT, PK_PATTERN}, {PK_SPEED, PK_M_TEMPO, PK__, PK_LATCH},
-    {PK_THRU, PK_LATCH, PK_STOP, PK_SPIN_UP}, {PK_RATE, PK_LENGTH, PK__, PK_LATCH},
+    {LB_NOKICK ? PK__ : PK_THRU, PK_LATCH, PK_STOP, PK_SPIN_UP}, {PK_RATE, PK_LENGTH, PK__, PK_LATCH},
     {PK_MODE, PK_AMOUNT, PK_PITCH, PK_LATCH},
-    {PK_TARGET, PK_RESO, PK_SPEED, PK_THRU},   /* (0.9.26, FLEXOR: K4 LATCH on the keys with a knob free; FILTER's K4
+    {PK_TARGET, PK_RESO, PK_SPEED, LB_NOKICK ? PK__ : PK_THRU},   /* (0.9.26, FLEXOR: K4 LATCH on the keys with a knob free; FILTER's K4
                                               * THRU: BREAK, DRUMS, BOTH) */
     {PK_TIME, PK_FEEDBACK, PK_TONE, PK_MIX},   /* (DUB: CHOPPAH's; a DELAY in the chain: its own, fx_param_name) */
     {PK_EFFECT, PK_AMOUNT, PK_TIME, PK_LATCH},   /* (the ARP key's; FX while held: MORE, pad_knob_name; K2 what goes
@@ -641,7 +641,7 @@ static void pad_knob_value(int pad, int k, char *t)
     case PAD_TAPESTOP:                   /* (LOAF BREAKER: the VINYL BREAK; 0.9.45, FLEXOR: K1 THRU, K2 HOME's break
                                           * filter (as the rolls') until 0.9.63, its LATCH since (FLEXOR), K3 STOP, K4
                                           * SPIN UP) */
-        if (k == 0) { text_cat(t, THRU_NAME[set.vinyl & 3u]); break; }
+        if (k == 0) { if (!LB_NOKICK) text_cat(t, THRU_NAME[set.vinyl & 3u]); break; }
         if (k == 1) goto lat;
         signed_tenths(k == 3 ? p->spin_steps : p->stop_beats, k == 3 ? " ST" : " BT", t);
         if (t[0] == '+') t[0] = ' ';
@@ -663,7 +663,7 @@ static void pad_knob_value(int pad, int k, char *t)
         if (k == 0) dj_text_k(f->flt_target, t, BRK_DFT_CLASSIC);   /* (the FILTER pad's throw: CLASSIC as ever) */
         else if (k == 1) pct_text(f->flt_res, t);
         else if (k == 2) pct_text(f->flt_speed, t);
-        else text_cat(t, FTHRU_NAME[bk_fthru()]);
+        else if (!LB_NOKICK) text_cat(t, FTHRU_NAME[bk_fthru()]);
         break;
     case PAD_FREEZE:                     /* (LOAF BREAKER, 11 Nov 2026: CHOPPAH's, back) */
         glt_value(k, t);
@@ -802,7 +802,7 @@ static void pad_knob_turn(int pad, int k, int32_t d)
                                                                                                              : 0.25f,
                                    0.25f, 16.0f);
         else if (k == 3) p->spin_steps = knob_f(p->spin_steps, d, 0.25f, 0.25f, 8.0f);
-        else set.vinyl = (uint8_t)thru_turn(set.vinyl, d);
+        else if (!LB_NOKICK) set.vinyl = (uint8_t)thru_turn(set.vinyl, d);
         break;
     case PAD_GATE:
         if (k == 3) goto lat;
@@ -826,7 +826,7 @@ static void pad_knob_turn(int pad, int k, int32_t d)
         if (k == 0) f->flt_target = knob_f(f->flt_target, d, 0.04f, -1.0f, 1.0f);
         else if (k == 1) f->flt_res = knob_f(f->flt_res, d, 0.02f, 0.0f, 0.95f);
         else if (k == 2) f->flt_speed = knob_f(f->flt_speed, d, 0.02f, 0.0f, 1.0f);
-        else                             /* (0.9.26: K4 THRU, left to right BREAK, DRUMS, BOTH) */
+        else if (!LB_NOKICK)             /* (0.9.26: K4 THRU, left to right BREAK, DRUMS, BOTH) */
             set.bkeys.bk[BK_FTHRU] = (uint8_t)(0xC0u | (uint32_t)clamp((int32_t)bk_fthru() + (d > 0 ? 1 : -1), 0, 2));
         break;
     case PAD_FREEZE:
@@ -1508,7 +1508,8 @@ static __attribute__((noinline)) void vn_band(const brk_status_t *st, int32_t to
         text_cat(t, "STOP");
     cv_text(236 - text_w(&FONT_B, t), 40, &FONT_B, t, C_HI);
     cv_text(236 - text_w(&FONT_XS, "33 1/3 RPM"), 112, &FONT_XS, "33 1/3 RPM", C_GRAY);
-    cv_text(236 - text_w(&FONT_XS, THRU_NAME[set.vinyl & 3u]), 126, &FONT_XS, THRU_NAME[set.vinyl & 3u], C_GRAY);
+    if (!LB_NOKICK)
+        cv_text(236 - text_w(&FONT_XS, THRU_NAME[set.vinyl & 3u]), 126, &FONT_XS, THRU_NAME[set.vinyl & 3u], C_GRAY);
     cv_oy = 0;
     cv_blit(0, 44u + (uint32_t)top);
 }

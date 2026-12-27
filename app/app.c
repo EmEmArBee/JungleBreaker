@@ -400,6 +400,8 @@ static void bk_lat_put(uint32_t m)
 static uint32_t bk_fthru(void)
 {
     uint32_t v = set.bkeys.bk[BK_FTHRU];
+    if (LB_NOKICK)                          /* (Jungle Breaker: no drums, the FILTER key on the break) */
+        return 0u;
     return (v & 0xF0u) == 0xC0u && (v & 15u) <= 2u ? v & 15u : 0u;
 }
 static int lat_bit(uint32_t pad)         /* (a pad's place in bk_lat, -1: none) */
@@ -974,7 +976,14 @@ typedef struct {
                                           * kkb_sel the one played, 0 BASE (app.c KR_MASK, key 16 its rsv[K16_RSV]), 1..4
                                           * kkb[]; a shorter save or untagged: BASE, the banks made from it (kkb_fix) */
     kk_bank_t kkb[4];
+    /* (appended, Jungle Breaker: GLITCH's patterns as the player drew them, valid with GLT_TAG (ui/glt.c); a shorter
+     * save: every pattern the factory one) */
+    uint8_t glt_tag, glt_mask, glt_rsv[2];
+    uint8_t glt[8][8];
 } kx2_t;
+#if !LB_BIG
+_Static_assert(sizeof(kx2_t) <= PLAT_STORE_MAX, "kx2 fits its object");
+#endif
 #define PX_TAG 0x82u
 #define KIT_BPM0 32u                     /* (rsv[32..47]: the kits' tempo; rsv[0..31] SEL WHITE's) */
 #define K16_RSV 29u                      /* (rsv[29..31]: HOME › KICKS's key 16, 18 Dec 2026; below its comment) */
@@ -2121,6 +2130,8 @@ static void perc_apply(void)             /* all the drums' voices for the engine
 static float bend_st;
 static uint32_t bend_ms, bend_at;
 static uint32_t bend_vinyl(void) { return set.bkeys.bk[BK_VIEW] >> 1 & 1u; }
+/* (HOLD, SETUP K2's third: the pitch stays where K4 leaves it, a semitone a detent, the tempo kept) */
+static uint32_t bend_hold(void) { return !bend_vinyl() && set.bkeys.bk[BK_VIEW] >> 2 & 1u; }
 static void bend_apply(void)
 {
     brk_pitch((float)(set.pitch + nte_bs) + bend_st);
@@ -2128,7 +2139,11 @@ static void bend_apply(void)
 }
 static void bend_turn(int32_t d)
 {
-    bend_st = brk_clampf(bend_st + 0.6f * (float)d, -12.0f, 12.0f);
+    if (bend_hold()) {                   /* (from a glide's middle: to a whole semitone first) */
+        int32_t n = (int32_t)(bend_st + (bend_st < 0.0f ? -0.5f : 0.5f)) + d;
+        bend_st = brk_clampf((float)n, -12.0f, 12.0f);
+    } else
+        bend_st = brk_clampf(bend_st + 0.6f * (float)d, -12.0f, 12.0f);
     bend_ms = bend_at = plat_ms();
     bend_apply();
 }
@@ -2152,7 +2167,7 @@ static void bend_text(char *t)
 static int bend_tick(uint32_t now)      /* every frame: held 180 ms, then back to 0 in about 1/4 s; 1: it moved */
 {
     uint32_t dt = now - bend_at;
-    if (bend_st == 0.0f || now - bend_ms < 180u || !dt)
+    if (bend_st == 0.0f || bend_hold() || now - bend_ms < 180u || !dt)
         return 0;
     bend_at = now;
     bend_st *= brk_exp2f_c(-(float)(dt > 100u ? 100u : dt) * (1.0f / 45.0f));
@@ -2161,8 +2176,10 @@ static int bend_tick(uint32_t now)      /* every frame: held 180 ms, then back t
     bend_apply();
     return 1;
 }
+static void glt_push(void);
 static void settings_apply(void)
 {
+    glt_push();
     brk_tempo((float)set.tempo_x10 * 0.1f);
     brk_half_time(set.bkeys.bk[BK_BHALF] & 3u);   /* (LOAF BREAKER, 0.256: SYSTEM › MIDI K4 BREAK TIME) */
     brk_pitch((float)(set.pitch + nte_bs) + bend_st);   /* (8 Dec 2026: an NTE key's TARGET BREAK on top) */
@@ -2173,7 +2190,7 @@ static void settings_apply(void)
     brk_padset(&set.pads);
     brk_pitch_mode(bend_st != 0.0f ? !bend_vinyl() : pitch_keeps(), (float)(set.grain_ms ? set.grain_ms : 30u));
     brk_half_master(!(set.half_mt_off & 1u));
-    brk_vinyl((set.vinyl & 3u) != 2u);
+    brk_vinyl(LB_NOKICK || (set.vinyl & 3u) != 2u);   /* (Jungle Breaker: always the break) */
     brk_gate((float)(set.gate ? set.gate : 100u) * 0.01f);
     brk_snap(SNAP_SL[snap_index()]);
     kick_apply();
@@ -6012,6 +6029,7 @@ void app_panic(void)
 #include "ui/tutor.c"                 /* (LOAF BREAKER: the TUTORIAL) */
 #include "ui/screen.c"
 #include "ui/cdj.c"                   /* (LOAF BREAKER: HOME held: the break scrolling, as on a CDJ) */
+#include "ui/glt.c"                   /* (Jungle Breaker: GLITCH's editor) */
 #include "ui/main.c"
 #undef C_WHITE                           /* (gfx.c's white again after the UI: skins, common.c) */
 #define C_WHITE 0xFFFFu

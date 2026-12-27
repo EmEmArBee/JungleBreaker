@@ -114,7 +114,7 @@ static void mix_picture(int32_t top)
     static const char *const NAME[7][4] = {{"BREAK", "KICK", "PERC", MX_K4}, {"FX", "DRUMS", "DUCKS", "ROLL"},
                                            {"COMP", "RATIO", "DUCK", "MAX OUT"},
                                            {"C ATTACK", "C RELEASE", "D RELEASE", "D SPARE"},
-                                           {"BREAK FLT", "DRUM FLT", "RESO", "KICK SW"},
+                                           {"BRK LP FLT", "BRK HP FLT", "RESO", "KICK SW"},
 #endif
                                            {"KICK", "SNARE", "HAT", "ACTIVE"},
                                            {"CHAOS", "GLITCH", "MUTATE", "WET"}};
