@@ -44,12 +44,14 @@ def titles(readme):
     return out
 
 
-def main(outdir):
+def main(outdir, built_only=False):
     out = Path(outdir)
     out.mkdir(parents=True, exist_ok=True)
     index = []
     full = {f"flexor/{k}": v for k, v in titles(ROOT / "breaks" / "flexor" / "README.md").items()}
     for built, file, bpm, bars, name, grid, loud, hz in entries(ROOT / "breaks" / "breaks.txt"):
+        if built_only and not built:              # (Jungle Breaker: only the breaks in the firmware)
+            continue
         nb = len(bars.split("+")) if isinstance(bars, str) else bars   # (bars "3+4": two, picked; CHOPPAH 1.5.3's)
         rate = hz or min(22050, int(pb.BANK_MAX_LEN // (nb * 240.0 / bpm)))   # (its own, or slow ones lower, as the page does)
         args = argparse.Namespace(bars=nb, slices=16, break_slices=16, rate=rate, transients=True, loudness=-12.0,

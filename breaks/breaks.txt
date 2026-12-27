@@ -26,12 +26,12 @@
 # page, 0.193-0.196): AMEN20 164 and JUNGLE 175 in; AMEN04, AMEN13, IDM, AMEN10, BREAKIN and (0.200, for room) LO-FI
 # out. Before: Break Swap (9 Nov), the Break Picks tests.
 # Jungle Breaker: CHOPPAH's breaks (breaks/classics, commercial recordings)
-*   classics/the_winstons_amen_brother.wav   141.82  3+4  4  AMEN
-*   classics/james_brown_funky_drummer.wav   99.81  2  4  DRUMMER
-*   classics/lyn_collins_think_about_it.wav   113.78  2  4  THINK
-*   classics/incredible_bongo_band_apache.wav   114.78  2  4  APACHE
+*=  classics/the_winstons_amen_brother.wav   141.82  3+4  4  AMEN
+*=  classics/james_brown_funky_drummer.wav   99.81  2  4  DRUMMER
+*=  classics/lyn_collins_think_about_it.wav   113.78  2  4  THINK
+*=  classics/incredible_bongo_band_apache.wav   114.78  2  4  APACHE
 -   classics/james_brown_cold_sweat.wav   114  2  4  COLD SWEAT
-*   classics/bobby_byrd_hot_pants.wav   114.78  2  4  HOT PANTS
+*=  classics/bobby_byrd_hot_pants.wav   114.78  2  4  HOT PANTS
 -   classics/lightnin_rod_sport.wav   120.69  2  4  SPORT
 -   classics/jimmy_mcgriff_the_worm.wav  109.79  2  4  THE WORM
 -   classics/rotary_connection_life_could.wav  99.81  2  4  LIFE COULD
