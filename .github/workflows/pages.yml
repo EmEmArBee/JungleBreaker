@@ -1,8 +1,37 @@
-# Disabled in Jungle Breaker (it published LOAF BREAKER's site on every push to main).
-name: Pages (disabled)
-on: workflow_dispatch
+# Jungle Breaker's web page: the sample loader (tools/jb_site.py), on GitHub Pages.
+# Once, by hand: repository Settings > Pages > Build and deployment > Source: "GitHub Actions".
+name: Sample loader page
+
+on:
+  push:
+    branches: [main]
+    paths: ['app/site/**', 'art/**', 'breaks/**', 'tools/**', '.github/workflows/pages.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
 jobs:
-  none:
+  deploy:
     runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - run: echo "Nothing to publish"
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -q Pillow
+      - run: python3 tools/jb_site.py site
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deployment
+        uses: actions/deploy-pages@v4
