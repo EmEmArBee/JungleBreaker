@@ -89,6 +89,10 @@ enum { BRK_GK_CLEAN, BRK_GK_STUTTER, BRK_GK_STUTTER2, BRK_GK_CRUSH, BRK_GK_BEND_
 uint32_t brk_glitch_kind(uint32_t word, uint32_t part);   /* (the factory pattern's) */
 void brk_glitch_user(uint32_t var, const uint8_t *cells);   /* PATTERN var as drawn: 16 cells, 4 bits each; 0: factory */
 int brk_glitch_part(void);                              /* the part sounding, -1 none */
+/* (Jungle Breaker) SAMPLER: the break from sample `at` to its end, in time, the loop counting on under it and back at
+ * the end; at < 0 lets go. quant: started on the nearest 16th. brk_sample_pos: where it reads, -1 none */
+void brk_sample(int32_t at, int quant);
+int32_t brk_sample_pos(void);
 void brk_mutate(float chance);                          /* HAMMERHEAD: a step's chance of a passing variation */
 void brk_chroma(int32_t slice, int semis);              /* CHROMATIC: the slice looped at semis; slice -1 let go */
 

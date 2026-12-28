@@ -934,6 +934,12 @@ typedef struct {                         /* (18 Dec 2026) a KICK KEYS bank: keys
     uint16_t tri;
     uint8_t k16[2];
 } kk_bank_t;
+#define PT_BREAKS 12u
+typedef struct {
+    uint32_t id;                         /* the break's (name and length), 0 free */
+    uint8_t has, rsv[3];                 /* bit 0 slices, bit 1 SAMPLER's */
+    uint16_t sl[16], pt[16];
+} pt_brk_t;
 typedef struct {
     uint32_t magic;
     kick_x2_t m[KICK_MEMS];
@@ -980,6 +986,10 @@ typedef struct {
      * save: every pattern the factory one) */
     uint8_t glt_tag, glt_mask, glt_rsv[2];
     uint8_t glt[8][8];
+    /* (appended: the breaks' points as the player put them (ui/pts.c): slices and SAMPLER's starts, /65536 of the
+     * break; valid with PT_TAG) */
+    uint8_t pt_tag, pt_flags, pt_next, pt_rsv;
+    pt_brk_t pts[PT_BREAKS];
 } kx2_t;
 #if !LB_BIG
 _Static_assert(sizeof(kx2_t) <= PLAT_STORE_MAX, "kx2 fits its object");
@@ -6030,6 +6040,7 @@ void app_panic(void)
 #include "ui/screen.c"
 #include "ui/cdj.c"                   /* (LOAF BREAKER: HOME held: the break scrolling, as on a CDJ) */
 #include "ui/glt.c"                   /* (Jungle Breaker: GLITCH's editor) */
+#include "ui/pts.c"                   /* (Jungle Breaker: points and SAMPLER) */
 #include "ui/main.c"
 #undef C_WHITE                           /* (gfx.c's white again after the UI: skins, common.c) */
 #define C_WHITE 0xFFFFu

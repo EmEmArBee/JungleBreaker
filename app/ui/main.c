@@ -686,6 +686,7 @@ static void reset_all(void)
     mo_defaults();                       /* (0.9.85: no motion) */
     kx2.rsv[HK4_RSV] = 0u;               /* (0.9.86: HOME's K4 SUB DECAY again) */
     glt_clear_all();                     /* (Jungle Breaker: GLITCH's patterns as from the factory) */
+    pt_clear_all();                      /* (and the breaks' points) */
     set2_defaults();                     /* (0.9.95: set2's, CHAOS+ too) */
     klab_defaults();                     /* (LOAF BREAKER: the KICK LAB off on every kick) */
     kx2_defaults();                      /* (0.9.45: TOK and the TAIL GATE off on every kick) */
@@ -1561,6 +1562,12 @@ static void enc_one(int k, int32_t d, uint32_t btn)   /* an encoder turned d (in
         ui.fx_turned = 1u;           /* (FX + a knob: not the next part) */
     if (!(btn & 1u << B_SEL))
         ui.help = 0u;                /* (a knob closes the card) */
+    if (pt_ed && k >= EN_K1 && k <= EN_K4) {
+        pt_knob(k - EN_K1, d, (btn & 1u << B_SEL) != 0u);
+        if (btn & 1u << B_SEL)
+            ui.tap_combo = 1u;
+        return;
+    }
     if (glt_ed && k >= EN_K1 && k <= EN_K4) {
         glt_knob(k - EN_K1, d);
         return;
@@ -2213,6 +2220,71 @@ static void input(void)
                 glt_open();
             kdn &= ~(1u << BK[i]);
         }
+    if (btn & 1u << B_SEL && bdn & 1u << B_PLAY) {   /* (SEL + PLAY: SAMPLER) */
+        ui.tap_combo = 1u;
+        bdn &= ~(1u << B_PLAY);
+        if (glt_ed)
+            glt_close();
+        if (pt_ed)
+            pt_leave();
+        pt_mode();
+    }
+    if (btn & 1u << B_SEL && bdn & 1u << B_EDIT) {   /* (SEL + EDIT: the points' editor) */
+        ui.tap_combo = 1u;
+        bdn &= ~(1u << B_EDIT);
+        if (pt_ed)
+            pt_leave();
+        else {
+            if (glt_ed)
+                glt_close();
+            pt_open();
+        }
+    }
+    if (pt_ed) {
+        if (bdn & ~(1u << B_SEL | 1u << B_PLAY | 1u << B_OCTUP | 1u << B_OCTDN)) {
+            pt_leave();
+            if (bdn & 1u << B_HOME) {
+                bdn &= ~(1u << B_HOME);
+                ui.home_combo = 1u;
+                ui.cdj_skip = 1u;
+            }
+        } else {
+            if (bdn & 1u << B_OCTDN)
+                pt_reset(0);
+            if (bdn & 1u << B_OCTUP) {
+                if (now - pt_all_t < 1500u) {
+                    pt_reset(1);
+                    pt_all_t = 0u;
+                } else {
+                    pt_all_t = now;
+                    app_say("ALL POINTS", "OCT+ AGAIN");
+                }
+            }
+            bdn &= ~(1u << B_OCTUP | 1u << B_OCTDN);
+            btn &= ~(1u << B_OCTUP | 1u << B_OCTDN);
+        }
+    }
+    if (pt_ed || (smp_on && !(btn & 1u << B_SEL) && slices_page() && ui.page != PG_SEQ)) {   /* (the white keys: the
+                                          * points') */
+        uint32_t wm = 0u;
+        for (i = 0; i < 16u; i++) {
+            if (kdn >> WK[i] & 1u) {
+                if (pt_ed) {
+                    pt_sel = (uint8_t)(i < pt_count(brk_get_break()) ? i : pt_sel);
+                    pt_redraw();
+                    if (i != pt_sel)
+                        continue;
+                }
+                pt_play(i);
+            }
+            if (kup >> WK[i] & 1u)
+                pt_release(i);
+            wm |= 1u << WK[i];
+        }
+        keys &= ~wm;
+        kdn &= ~wm;
+        kup &= ~wm;
+    }
     if (glt_ed) {
         uint32_t wm = 0u;
         if (bdn & ~(1u << B_SEL | 1u << B_PLAY | 1u << B_OCTUP | 1u << B_OCTDN)) {   /* (HOME out; a page button too) */
@@ -3435,6 +3507,15 @@ static void leds(void)
             if (glt_cell(c))
                 k |= 1u << WK[c];
     }
+    if (pt_ed || (smp_on && slices_page() && ui.page != PG_SEQ)) {   /* (the point picked, or sounding) */
+        uint32_t c;
+        for (c = 0; c < 16u; c++)
+            k &= ~(1u << WK[c]);
+        if (pt_ed)
+            k |= 1u << WK[pt_sel & 15u];
+        else if (pt_key < 16u && brk_sample_pos() >= 0)
+            k |= 1u << WK[pt_key];
+    }
     tut_leds(&b, &k, st.playing);        /* (LOAF BREAKER: the TUTORIAL's step: its buttons and keys blinking) */
     {                                    /* (0.9.57, FLEXOR: four levels: lit, mid, the GLOW (SYSTEM › LIGHTS K1, any
                                           * strength: plat_dim_ns), off; every button and key glows at rest. PLAY: its
@@ -4309,6 +4390,10 @@ static void draw_foot(const brk_status_t *st)
     char t[16];
     int ed = edit_page();
     draw_tabs();
+    if (pt_ed) {
+        pt_foot();
+        return;
+    }
     if (glt_ed) {
         glt_foot();
         return;
@@ -4852,6 +4937,7 @@ void app_frame(void)
     brk_status(&st);
     if (glt_ed)
         glt_frame(&st);
+    pt_frame(&st);
     b = brk_get_break();
     {                                    /* LOAF BREAKER: AUTO SAVE. A change waits a minute, then is saved once PLAY
                                           * has been stopped 20 s (a flash write stalls the sound: never while playing;
@@ -5044,7 +5130,7 @@ void app_frame(void)
     {                                    /* the strip: a held key's loop, a held pad's animation, or the blocks */
         int16_t want = -1;
         int kt = key_tuned();
-        if (glt_ed)
+        if (glt_ed || pt_ed || (smp_on && ui.page == PG_HOME && !ui.help))
             want = -1;
         else if (ui.help)                /* SEL held: its combinations */
             want = -2;
@@ -5212,6 +5298,8 @@ void app_frame(void)
         blk_draws++;
         if (glt_ed)
             glt_draw();
+        else if (pt_ed || (smp_on && ui.page == PG_HOME))
+            pt_draw();
         else if (ui.page == PG_OVL)
             draw_ovl();
         else if (ui.page == PG_TRACK || RST_ON)

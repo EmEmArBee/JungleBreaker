@@ -392,6 +392,7 @@ static volatile uint8_t rg_bb;           /* (6 Dec 2026, FLEXOR: "les active sna
                                           * 13": ON 5+13, the snares' gain on the slices begun on the break's own steps
                                           * 5 and 13 of a bar alone (BRK SEQ's steps: its 16ths at HALF), the kick's and
                                           * the hat's on every one) */
+static uint8_t smp_st, smp_own;          /* 0 off, 1 waiting for its 16th, 2 playing; the voice is its own */
 BRK_COLD static float voice_start_in(voice_t *pv, int *pc, const brk_break_t *b, int32_t s, int rev, float at, float gain)
 {
     voice_t *o = &pv[*pc], *n;
@@ -446,6 +447,7 @@ BRK_COLD static float voice_start_in(voice_t *pv, int *pc, const brk_break_t *b,
     }
     n->active = 1;
     if (pv == v) {
+        smp_own = 0u;
         last_slice = asked;
         hs_new = (uint8_t)(0x80u | (s < (int32_t)BRK_MAX_SLICES && (uint32_t)s < b->nslices ? b->roles[s] & 0x7Fu : 0u));
     }
@@ -521,6 +523,21 @@ static void voice_start(const brk_break_t *b, int32_t s, int rev, float at, floa
 /* Jungle Breaker: GLITCH (on the key that was FREEZE, from CHOPPAH: brk_modifier.c), CHROMATIC and RANDOM's modes.
  * Their settings live where FREEZE's were (frz_len, frz_pitch), so the saves stay the same: brk.h BRK_GLTW_* */
 static uint8_t glt_on, glt_kind, glt_crush_n;
+/* (Jungle Breaker) SAMPLER */
+static volatile uint32_t smp_req_n;
+static volatile int32_t smp_req_at;
+static volatile uint8_t smp_req_q;
+static uint32_t smp_seen;
+static float smp_p;                      /* where it is in the break (kept while a pad has the voice) */
+static const brk_break_t *smp_b;         /* the break it plays */
+void brk_sample(int32_t at, int quant)
+{
+    smp_req_at = at;
+    smp_req_q = (uint8_t)(quant != 0);
+    __asm__ volatile("" ::: "memory");
+    smp_req_n++;
+}
+int32_t brk_sample_pos(void) { return smp_st == 2u ? (int32_t)smp_p : -1; }
 static float glt_age, glt_len, glt_rep, glt_left, glt_at, glt_held;
 static int32_t glt_slice, rnd_last = -1;
 static volatile uint32_t chr_req;        /* brk_chroma's: count << 16 | (slice + 1) << 8 | semitones + 64 */
@@ -1181,6 +1198,61 @@ BRK_COLD static void roll_catch(const brk_break_t *b)
     if (roll_gain > 1.0f)
         roll_gain = 1.0f;
 }
+static uint32_t smp_slice(const brk_break_t *b, float at)
+{
+    uint32_t s = 0u;
+    while (s + 1u < b->nslices && (float)b->slice[s + 1u] <= at)
+        s++;
+    return s;
+}
+BRK_COLD static void smp_voice(const brk_break_t *b)   /* the sampler's voice, from smp_p to the break's end */
+{
+    voice_t *o;
+    voice_start(b, (int32_t)smp_slice(b, smp_p), (pads_now >> PAD_REVERSE) & 1u, smp_p, 1.0f);
+    o = &v[cur];
+    o->hi = (float)b->len;
+    o->wrap = 0u;
+    smp_own = 1u;
+}
+BRK_COLD static void smp_start(const brk_break_t *b, float at)
+{
+    uint32_t j;
+    smp_st = 2u;
+    smp_b = b;
+    smp_p = at < (float)b->len - 1.0f ? at : 0.0f;
+    rat_count = 0u;
+    sr_slice = -1;
+    step_pitch = 0.0f;
+    glt_on = 0u;
+    for (j = 0; j < 2u; j++)
+        kl[j].slice = kl[j].pending = BRK_NO_SLICE;
+    smp_voice(b);
+}
+/* its end, or let go: the loop back, where it has got to meanwhile (stopped: the voice out) */
+BRK_COLD static void smp_end(const brk_break_t *b)
+{
+    uint32_t was = smp_st, steps, p, f;
+    float x;
+    smp_st = 0u;
+    smp_own = 0u;
+    if (was != 2u)
+        return;
+    if (p_playing && step >= 0) {
+        steps = b->bars * BRK_STEPS_PER_BAR;
+        p = (uint32_t)step % steps;
+        x = ((float)p + brk_clampf(step_age / (float)(step_in_len ? step_in_len : 1u), 0.0f, 0.999f)) *
+            (float)b->nslices / (float)steps;
+        f = (uint32_t)x;
+        if (f < b->nslices) {
+            voice_start(b, (int32_t)f, (pads_now >> PAD_REVERSE) & 1u,
+                        (float)b->slice[f] + (x - (float)f) * (float)(b->slice[f + 1u] - b->slice[f]), 1.0f);
+            return;
+        }
+    }
+    v[cur].amp_to = 0.0f;
+    v[cur].amp_step = v[cur].amp / FADE_OUT + 1e-6f;
+    v[cur].wrap = 0u;
+}
 BRK_COLD static void on_step(const brk_break_t *b)
 {
     if (roll_tap && roll_slice >= 0) {   /* (a tap's step: over, the sequencer back on this one) */
@@ -1352,6 +1424,15 @@ BRK_COLD static void on_step_in(const brk_break_t *b)   /* (8 Dec 2026: a step's
         gate_pos = 0.0f;                 /* the gate starts with the step (1/8: every other step) */
     if (K1->pending != BRK_NO_SLICE && K1->pending_wait < 0.0f && steps_total >= K1->pending_at)
         key_snapped(K1, b);              /* the layer's snap point (the pads leave it alone) */
+    if (smp_st) {                        /* (SAMPLER: the sequencer counts on, quiet) */
+        if (smp_st == 1u)
+            smp_start(b, (float)smp_req_at);
+        else if (!smp_own && !suppressed())
+            smp_voice(b);                /* (a pad had the voice: back where it would be) */
+        if (roll_arm)
+            roll_begin(b);
+        return;
+    }
     {
         uint32_t w = brk_glt_word(p_ps.frz_pitch);
         if ((pads_now >> PAD_FREEZE & 1u) && !(w & BRK_GLTW_CHROMA) &&
@@ -1880,7 +1961,25 @@ void brk_render(float *out, uint32_t n)
                 }
         }
     }
+    if (was_playing && !playing)
+        smp_st = 0u;
     was_playing = playing;
+    if (smp_st == 2u && smp_b != b)      /* (another break in: the loop, its) */
+        smp_end(b);
+    if (smp_req_n != smp_seen) {         /* (SAMPLER's keys) */
+        smp_seen = smp_req_n;
+        if (smp_req_at < 0)
+            smp_end(b);
+        else if (!playing)
+            smp_start(b, (float)smp_req_at);
+        else if (!smp_req_q)
+            smp_start(b, (float)smp_req_at);
+        else if (step >= 0 && step_age < 0.5f * (float)step_in_len) {   /* (a little late: in now, as far in) */
+            float late = step_age * (float)b->rate / (float)BRK_SR * (p_tempo * 100.0f / (float)b->bpm_x100);
+            smp_start(b, (float)smp_req_at + late);
+        } else
+            smp_st = 1u;
+    }
     while (q_r != q_w) {                 /* the keys */
         kev_t e = q[q_r % QLEN];
         q_r++;
@@ -2056,6 +2155,14 @@ void brk_render(float *out, uint32_t n)
                     rat_pitch += rat_dp;
                 }
             }
+        }
+        if (smp_st == 2u) {              /* (SAMPLER: its place followed, and its end) */
+            if (smp_own)
+                smp_p = v[cur].pos;
+            else
+                smp_p += ratio;
+            if (smp_p >= (float)b->len - 2.0f || (smp_own && !v[cur].active))
+                smp_end(b);
         }
         {
             uint32_t j;
