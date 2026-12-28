@@ -53,10 +53,10 @@ static pt_brk_t *pt_find(uint32_t id, int make)
     return &kx2.pts[i];
 }
 static uint32_t pt_n(const brk_break_t *b) { return b->nslices < 16u ? b->nslices : 16u; }   /* (slices edited) */
-static uint32_t pt_at(uint32_t len, uint32_t v) { return (uint32_t)(((uint64_t)v * len) >> 16); }
+static uint32_t pt_at(uint32_t len, uint32_t v) { return (len >> 16) * v + (((len & 0xFFFFu) * v) >> 16); }
 static uint16_t pt_frac(uint32_t len, uint32_t s)
 {
-    uint32_t v = (uint32_t)((((uint64_t)s << 16) + len - 1u) / (len ? len : 1u));
+    uint32_t v = (uint32_t)((float)s * 65536.0f / (float)(len ? len : 1u) + 0.99f);
     return (uint16_t)(v > 65535u ? 65535u : v);
 }
 /* the break's slices as the player put them (each frame: a break loaded again is its own again until written) */
@@ -261,7 +261,7 @@ static void pt_knob(int k, int32_t d, int sel)
 }
 static uint32_t pt_x(const brk_break_t *b, uint32_t s, uint32_t lo, uint32_t span)
 {
-    return s <= lo ? 0u : (uint32_t)((uint64_t)(s - lo) * 239u / (span ? span : 1u));
+    return s <= lo ? 0u : (s - lo) * 239u / (span ? span : 1u);
 }
 /* two bands of 52 rows: the whole break with its points, then (the editor) the point's neighbourhood */
 static void pt_wave(const brk_break_t *b, uint32_t y, uint32_t lo, uint32_t span, int zoom)
@@ -271,7 +271,7 @@ static void pt_wave(const brk_break_t *b, uint32_t y, uint32_t lo, uint32_t span
     char t[8];
     cv_begin(240, 52, C_BLACK);
     for (x = 0; x < 240u; x++) {
-        uint32_t a = lo + (uint32_t)((uint64_t)x * span / 240u), z = lo + (uint32_t)((uint64_t)(x + 1u) * span / 240u),
+        uint32_t a = lo + x * span / 240u, z = lo + (x + 1u) * span / 240u,
                  step_ = z > a + 24u ? (z - a) / 24u : 1u, j;
         int32_t pk = 0, h;
         for (j = a; j < z && j < b->len; j += step_) {
@@ -334,7 +334,7 @@ static void pt_foot(void)
             text_cat(t, smp_on ? "KEY " : "SL ");
             int_text((int32_t)pt_sel + 1, t + (smp_on ? 4 : 3));
         } else if (i == 1u && b && b->len) {
-            uint32_t m = (uint32_t)((uint64_t)pt_get(b, pt_sel) * 1000u / b->len), l;
+            uint32_t m = pt_get(b, pt_sel) * 1000u / b->len, l;
             int_text((int32_t)(m / 10u), t);
             text_cat(t, ".");
             for (l = 0; t[l]; l++)
