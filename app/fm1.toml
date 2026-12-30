@@ -1,5 +1,5 @@
-# LOAF BREAKER's build settings (fm1-base's tools/build.py: ./build.sh). LOAF BREAKER is FLEXOR's fork of CHOPPAH
-# (Laurens Profittlich, https://github.com/profikid/fm1-break-choppah): its own name, files and identity, CHOPPAH credited
+# Jungle Breaker's build settings (fm1-base's tools/build.py: ./build.sh). A fork of LOAF BREAKER by FLEXOR, built
+# on CHOPPAH by Laurens Profittlich.
 name = "JUNGLE-BREAKER"
 id_prefix = "FM-1_5278"
 usb_manufacturer = "JUNGLE BREAKER"
@@ -36,13 +36,13 @@ boot_pack = true               # the start-up's RAM images stored LZMA-packed: s
 # the site (tools/make_site.py)
 title = "JUNGLE BREAKER"
 install_app = "site/install_app.js"   # confetti when the install is done
-tagline = "A jungle and drum and bass slice and drum machine for the FM-1"
-repo = "https://github.com/FLEXOR-R/loaf-breaker"   # LOAF BREAKER (CHOPPAH: https://github.com/profikid/fm1-break-choppah)
+tagline = "A jungle and drum and bass break slicer and sampler for the FM-1"
+repo = "https://github.com/EmEmArBee/JungleBreaker"
 licence = "MPL-2.0"
 credits = "Fork of LOAF BREAKER by FLEXOR, built on CHOPPAH by Laurens Profittlich, on fm1-base and felucca-bsp, from Felucca by Leo Kuroshita."
-# firmware.json (required by fm1-base for a --release build: the releases of loaf.yml)
-author = "Mark, from LOAF BREAKER by FLEXOR and CHOPPAH by Laurens Profittlich"
-description = "Jungle Breaker is a fork of LOAF BREAKER for the M-VAVE FM-1: a break slicer with drum lanes, for jungle and drum and bass."
+# firmware.json (required by fm1-base for a --release build)
+author = "drag0n, from LOAF BREAKER by FLEXOR and CHOPPAH by Laurens Profittlich"
+description = "Jungle Breaker is a break slicer and sampler for the M-VAVE FM-1, for jungle, drum and bass and breakcore."
 tags = ["drum-machine", "sampler"]
 install = "https://charlesvestal.github.io/fm1-base/install/"
-screenshot = "docs/img/loaf_breaker_card.png"
+screenshot = "docs/jb/home.png"
