@@ -1,0 +1,138 @@
+# One-off clean-up, run by hand (Actions > Clean up repository > Run workflow). It deletes what Jungle Breaker does not
+# use, checks that the tests, the simulator and the loader page still work, and only then commits. Delete this file after.
+name: Clean up repository
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Delete the unused files
+        run: |
+          set -e
+          while read -r p; do
+            [ -z "$p" ] || git rm -r -q --ignore-unmatch -- "$p"
+          done <<'LIST'
+          breaks/cw
+          breaks/huge
+          breaks/flexor
+          breaks/tests
+          breaks/classics/james_brown_cold_sweat.wav
+          breaks/classics/jimmy_mcgriff_the_worm.wav
+          breaks/classics/lightnin_rod_sport.wav
+          breaks/classics/rotary_connection_life_could.wav
+          breaks/classics/skull_snaps_its_a_new_day.wav
+          breaks/CUSTOM.txt
+          breaks/CUSTOM_MEM.txt
+          breaks/CUSTOM_ORANGE.txt
+          breaks/CUSTOM_ORANGE_MEM.txt
+          docs/hub
+          docs/img
+          docs/promo
+          docs/sounds
+          docs/NEXT.md
+          docs/PORTING.md
+          docs/PRD.md
+          app/docs
+          app/site/app.html
+          app/site/atelier.js
+          app/site/controlmap.html
+          app/site/editor.html
+          app/site/editor.js
+          app/site/editor_opts.js
+          app/site/editor_x.js
+          app/site/emu.css
+          app/site/home.html
+          app/site/import.html
+          app/site/install.css
+          app/site/landing.md
+          app/site/live.html
+          app/site/manifest.webmanifest
+          app/site/start.html
+          app/site/sw.js
+          app/site/tools.html
+          app/site/vst.html
+          app/site/img
+          app/site/studio_img
+          app/site/vst_img
+          art/loaf_breaker.webp
+          art/loaf_breaker_break.webp
+          art/loaf_kicker.webp
+          art/loaf_lord.webp
+          scripts/loaf_version.sh
+          scripts/next_version.sh
+          scripts/publish_site.sh
+          test
+          tools/cu_frames.py
+          tools/custom_commit.py
+          tools/kit_frames.py
+          tools/layout_check.sh
+          tools/make_edition_splash.py
+          tools/make_egg.py
+          tools/make_face.py
+          tools/make_pp_wave.py
+          tools/make_rain_logo.py
+          tools/make_site_logo.py
+          tools/make_wavetable.py
+          tools/ppwave
+          tools/readme_shots.py
+          tools/site_latest.py
+          tools/site_shots.sh
+          tools/site_style.py
+          tools/size_report.py
+          tools/soak.py
+          tools/soak_wide.py
+          tools/studio_opts.py
+          tests/atelier_page.sh
+          tests/break_order.sh
+          tests/custom_break.sh
+          tests/drum_kit.sh
+          tests/editor_link.sh
+          tests/glide_holes.sh
+          tests/import_page.sh
+          tests/layout_ok.txt
+          tests/lib_same.sh
+          tests/live_page.mjs
+          tests/live_page.sh
+          tests/loader
+          tests/order_page.mjs
+          tests/order_page.sh
+          tests/page_parity.sh
+          tests/studio_page.mjs
+          tests/studio_page.sh
+          LIST
+          find tests/scenarios -type f ! -name ui.txt -print0 | xargs -0 -r git rm -q --
+
+      - name: Check that everything still works
+        run: |
+          set -e
+          sudo apt-get update -q
+          sudo apt-get install -y -q libraqm0
+          pip install -q Pillow fonttools
+          ./build.sh bank
+          ./build.sh test
+          ./build.sh --host
+          mkdir -p /tmp/scenarios
+          app/build/host/jungle-breaker_host tests/scenarios/ui.txt /tmp/scenarios
+          python3 tools/jb_site.py /tmp/site
+
+      - name: Commit
+        run: |
+          set -e
+          if git diff --cached --quiet; then
+            echo "Nothing to delete"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -q -m "Clean up files Jungle Breaker does not use"
+          git push
