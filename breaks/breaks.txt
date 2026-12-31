@@ -11,8 +11,8 @@
 # The break loader page (tools/jb_site.py) reads this file too.
 #
 # in  file                                          bpm     bars  of  name
-*=  classics/the_winstons_amen_brother.wav          141.82  3+4   4   AMEN
-*=  classics/james_brown_funky_drummer.wav          99.81   2     4   DRUMMER
-*=  classics/lyn_collins_think_about_it.wav         113.78  2     4   THINK
-*=  classics/incredible_bongo_band_apache.wav       114.78  2     4   APACHE
-*=  classics/bobby_byrd_hot_pants.wav               114.78  2     4   HOT PANTS
+*=  classics/artificial_120.wav                   120.00  2     2   ARTIFICIAL
+*=  classics/breakbeat1_120.wav                   120.00  2     2   BREAKBEAT
+*=  classics/combi_120.wav                        120.00  2     2   COMBI
+*=  classics/fatone_120.wav                       120.00  2     2   FAT ONE
+*=  classics/funkydrummer_120.wav                 120.00  2     2   FUNKY

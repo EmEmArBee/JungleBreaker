@@ -245,7 +245,7 @@ and reset.
 
 ## Breaks
 
-Built in, two bars each, picked with ALGORITHM: **AMEN**, **FUNKY DRUMMER**, **THINK**, **APACHE** and **HOT PANTS**.
+Built in, two bars each, picked with ALGORITHM: **ARTIFICIAL**, **BREAKBEAT**, **COMBI**, **FAT ONE** and **FUNKY**.
 
 To load your own, open the **[break loader](https://ememarbee.github.io/JungleBreaker/)** in Chrome or Edge with the
 FM-1 connected over USB. Drop in a sample, check the slices, preview it as the FM-1 will play it and send it. Your

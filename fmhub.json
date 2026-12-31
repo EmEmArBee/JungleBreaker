@@ -1,5 +1,5 @@
 {
-  "what": "A breakbeat performance instrument: chop five classic breaks into 16 slices, play them like an 80s sampler, edit slice points on the device, throw beat repeats, glitches and filters at them, sequence or randomize them, and load your own breaks from the browser.",
+  "what": "A breakbeat performance instrument: chop five drum loops into 16 slices, play them like an 80s sampler, edit slice points on the device, throw beat repeats, glitches and filters at them, sequence or randomize them, and load your own breaks from the browser.",
   "displayname": "Jungle Breaker",
   "author": "drag0n",
   "kinds": [
@@ -9,6 +9,6 @@
   "cheat": "https://github.com/EmEmArBee/JungleBreaker#readme",
   "image": "docs/jb/boot-logo.png",
   "color": "#FED202",
-  "sounds": "from records, rights with their owners: The Winstons, James Brown, Lyn Collins, Incredible Bongo Band, Bobby Byrd",
+  "sounds": "CC0: drag0n.it",
   "verify": "hub-72d59027"
 }
